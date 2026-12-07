@@ -55,7 +55,7 @@ class AIAutoModeration extends Service {
 
         try {
             const url =
-                "https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze?key=" +
+                `${env.PERSPECTIVE_API_URL}?key=` +
                 encodeURIComponent(env.PERSPECTIVE_API_TOKEN);
             const response = await undici.request(url, {
                 method: "POST",

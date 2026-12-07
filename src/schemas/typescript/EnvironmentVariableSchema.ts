@@ -65,6 +65,10 @@ export const EnvironmentVariableSchema = z.object({
     FRONTEND_KEY: z.string().optional(),
     RECAPTCHA_SECRET_KEY: z.string().optional(),
     PERSPECTIVE_API_TOKEN: z.string().optional(),
+    PERSPECTIVE_API_URL: z
+        .string()
+        .url()
+        .default("https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze"),
     SYSTEM_SHELL_KEY: z.string().optional(),
     SYSTEM_SHELL_EXEC_STREAM_PORT: z.string().regex(/^\d+/).optional(),
     CF_TURNSTILE_SECRET: z.string().optional(),

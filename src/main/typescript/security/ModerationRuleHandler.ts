@@ -23,6 +23,7 @@ import { HasApplication } from "@framework/types/HasApplication";
 import { normalize } from "@framework/utils/string";
 import { AcceptsMessageRuleScopes } from "@main/decorators/AcceptsMessageRuleScopes";
 import { AcceptsModerationRuleContextType } from "@main/decorators/AcceptsModerationRuleContextType";
+import { getEnvData } from "@main/env/env";
 import type ImageRecognitionService from "@main/services/ImageRecognitionService";
 import type InviteTrackingService from "@main/services/InviteTrackingService";
 import { downloadFile } from "@main/utils/download";
@@ -1101,7 +1102,7 @@ class ModerationRuleHandler extends HasApplication implements ModerationRuleHand
 
         try {
             const url =
-                "https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze?key=" +
+                `${getEnvData().PERSPECTIVE_API_URL}?key=` +
                 encodeURIComponent(env.PERSPECTIVE_API_TOKEN);
             const response = await undici.request(url, {
                 method: "POST",
