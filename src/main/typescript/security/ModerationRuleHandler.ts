@@ -1101,9 +1101,8 @@ class ModerationRuleHandler extends HasApplication implements ModerationRuleHand
         }
 
         try {
-            const url =
-                `${getEnvData().PERSPECTIVE_API_URL}?key=` +
-                encodeURIComponent(env.PERSPECTIVE_API_TOKEN);
+            const url = new URL(getEnvData().PERSPECTIVE_API_URL);
+            url.searchParams.set("key", env.PERSPECTIVE_API_TOKEN);
             const response = await undici.request(url, {
                 method: "POST",
                 body: JSON.stringify(payload),

@@ -54,9 +54,8 @@ class AIAutoModeration extends Service {
         }
 
         try {
-            const url =
-                `${env.PERSPECTIVE_API_URL}?key=` +
-                encodeURIComponent(env.PERSPECTIVE_API_TOKEN);
+            const url = new URL(env.PERSPECTIVE_API_URL);
+            url.searchParams.set("key", env.PERSPECTIVE_API_TOKEN);
             const response = await undici.request(url, {
                 method: "POST",
                 body: JSON.stringify({
