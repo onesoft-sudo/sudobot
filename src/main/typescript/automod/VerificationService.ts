@@ -398,9 +398,16 @@ class VerificationService extends Service {
         });
     }
 
-    public async isProxy(ip: string, config: { vpn_proxy_check_enabled: boolean }) {
+    public async isProxy(
+        ip: string,
+        config: { vpn_proxy_check_enabled: boolean; vpn_proxy_check_provider?: "proxycheck" | "ip2locationio" }
+    ) {
         if (!config.vpn_proxy_check_enabled) {
             return false;
+        }
+
+        if (config.vpn_proxy_check_provider === "ip2locationio") {
+            return this.isProxyIP2LocationIO(ip);
         }
 
         const env = getEnvData();
@@ -422,6 +429,28 @@ class VerificationService extends Service {
             response.data[ip].type === "VPN" ||
             response.data[ip].type === "Tor"
         );
+    }
+
+    /**
+     * Checks an IP with IP2Location.io. Works without a key (1,000 lookups a day); an optional
+     * IP2LOCATIONIO_API_KEY (a free key allows 50,000 a month) is sent as a Bearer token.
+     * On the free plan, is_proxy flags public proxies, web proxies and Tor exits; VPN
+     * detection needs a paid plan. A failed lookup counts as a proxy, as above.
+     */
+    private async isProxyIP2LocationIO(ip: string) {
+        const env = getEnvData();
+        const response = await getAxiosClient().get(`https://api.ip2location.io/?ip=${encodeURIComponent(ip)}`, {
+            headers: env.IP2LOCATIONIO_API_KEY ? { Authorization: `Bearer ${env.IP2LOCATIONIO_API_KEY}` } : {},
+            validateStatus: () => true
+        });
+
+        this.logger.debug(ip, response.data);
+
+        if (response.status !== 200 || response.data?.error || typeof response.data?.is_proxy !== "boolean") {
+            return true;
+        }
+
+        return response.data.is_proxy === true || response.data.proxy?.is_vpn === true;
     }
 
     public async connectDiscord(guildId: string, memberId: string, token: string, discordCode: string) {
