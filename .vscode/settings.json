@@ -132,7 +132,7 @@
     },
     "search.followSymlinks": false,
     "js/ts.experimental.useTsgo": true,
-    "js/ts.tsdk.path": "node_modules/typescript/lib",
+    "js/ts.tsdk.path": "node_modules/@typescript/native",
     "js/ts.preferences.importModuleSpecifier": "non-relative",
     "js/ts.preferences.importModuleSpecifierEnding": "js",
     "editor.rulers": [120],
