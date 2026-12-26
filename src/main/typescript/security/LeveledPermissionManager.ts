@@ -17,18 +17,19 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { LRUCache } from "lru-cache";
 import AbstractImplicitPermissionManager from "@framework/permissions/AbstractImplicitPermissionManager.js";
-import type Application from "@main/core/Application.js";
-import type { RawPermissionResolvable, SystemPermissionResolvable } from "@framework/permissions/PermissionResolvable.js";
 import type { GetPermissionsResult } from "@framework/permissions/AbstractPermissionManager.js";
-import type { User } from "discord.js";
-import { type Snowflake } from "discord.js";
-import { PermissionsBitField } from "discord.js";
-import { GuildMember } from "discord.js";
-import { and, eq, or, sql } from "drizzle-orm";
-import { permissionLevels } from "@main/models/PermissionLevel.js";
 import Permission from "@framework/permissions/Permission.js";
+import type {
+    RawPermissionResolvable,
+    SystemPermissionResolvable
+} from "@framework/permissions/PermissionResolvable.js";
+import type Application from "@main/core/Application.js";
+import { permissionLevels } from "@main/models/PermissionLevel.js";
+import type { User } from "discord.js";
+import { GuildMember, PermissionsBitField, type Snowflake } from "discord.js";
+import { and, arrayContains, asc, eq, or } from "drizzle-orm";
+import { LRUCache } from "lru-cache";
 
 export type GetLeveledPermissionsResult = GetPermissionsResult & {
     level: number;
@@ -42,7 +43,11 @@ export type GetLeveledPermissionsCache = Omit<GetPermissionsResult, "discordPerm
 class LeveledPermissionManager extends AbstractImplicitPermissionManager {
     public override readonly application: Application;
 
-    public constructor(application: Application, permissions: SystemPermissionResolvable[], systemAdminPermission: SystemPermissionResolvable | null) {
+    public constructor(
+        application: Application,
+        permissions: SystemPermissionResolvable[],
+        systemAdminPermission: SystemPermissionResolvable | null
+    ) {
         super(application, permissions, systemAdminPermission);
         this.application = application;
     }
@@ -51,6 +56,10 @@ class LeveledPermissionManager extends AbstractImplicitPermissionManager {
         max: 5000,
         ttl: 1000 * 60 * 30
     });
+
+    public onMemberUpdate(_oldMember: GuildMember, newMember: GuildMember) {
+        this.cache.delete(`${newMember.guild.id}:${newMember.user.id}`);
+    }
 
     public override async getPermissions(
         user: GuildMember | User,
@@ -117,10 +126,14 @@ class LeveledPermissionManager extends AbstractImplicitPermissionManager {
             where: and(
                 and(eq(permissionLevels.guildId, member.guild.id), eq(permissionLevels.disabled, false)),
                 or(
-                    sql`${permissionLevels.users} @> ${[member.id]}`,
-                    sql`${permissionLevels.roles} && ${member.roles.cache.map(role => role.id)}`
+                    arrayContains(permissionLevels.users, [member.id]),
+                    arrayContains(
+                        permissionLevels.roles,
+                        member.roles.cache.map(role => role.id)
+                    )
                 )
-            )
+            ),
+            orderBy: asc(permissionLevels.level)
         });
 
         const customPermissions = await this.customPermissionCheck(systemPermissions, member);

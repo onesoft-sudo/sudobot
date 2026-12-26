@@ -24,18 +24,18 @@ import { ServiceID } from "@main/core/ServiceID.js";
 import type InfractionManagerService from "@main/services/InfractionManagerService.js";
 import { italic, type Snowflake } from "discord.js";
 
-type UnbanQueuePayload = {
+type UnmuteQueuePayload = {
     memberId: Snowflake;
     guildId: Snowflake;
     infractionId: number;
 };
 
-class UnbanQueue extends AbstractQueuedJob<UnbanQueuePayload> {
+class UnmuteQueue extends AbstractQueuedJob<UnmuteQueuePayload> {
     public override get name(): string {
-        return "unban";
+        return "unmute";
     }
 
-    public async execute({ guildId, memberId }: UnbanQueuePayload) {
+    public async execute({ guildId, memberId }: UnmuteQueuePayload) {
         this.application.logger.debug("Unmuting member");
 
         const guild = this.application.client.guilds.cache.get(guildId);
@@ -70,4 +70,4 @@ class UnbanQueue extends AbstractQueuedJob<UnbanQueuePayload> {
     }
 }
 
-export default UnbanQueue;
+export default UnmuteQueue;

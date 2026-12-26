@@ -25,26 +25,13 @@ class AppCommandRateLimiter extends TimeBasedCommandRateLimiter {
 
         const ratelimitConfig = config.commands?.ratelimits?.table[command.name];
 
-        hit.config = ratelimitConfig
-            ? {
-                  maxhits: ratelimitConfig.maxhits,
-                  timeframe: ratelimitConfig.timeframe
-              }
-            : hit.config;
-
-        return hit;
-    }
-
-    public override async initializeGlobalHit(command: Command) {
-        const hit = await super.initializeGlobalHit(command);
-        const ratelimitConfig = this.configurationManagerService.systemConfig.commands?.ratelimits?.table[command.name];
-
-        hit.config = ratelimitConfig
-            ? {
-                  maxhits: ratelimitConfig.maxhits,
-                  timeframe: ratelimitConfig.timeframe
-              }
-            : hit.config;
+        hit.config =
+            ratelimitConfig && TimeBasedCommandRateLimiter.compareRates(hit.config, ratelimitConfig) === 1
+                ? {
+                      maxhits: ratelimitConfig.maxhits,
+                      timeframe: ratelimitConfig.timeframe
+                  }
+                : hit.config;
 
         return hit;
     }

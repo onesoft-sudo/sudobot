@@ -24,12 +24,15 @@ describe("Memoize", () => {
     it("memoizes functions as expected", () => {
         class User {
             @Memoize
-            public getId() {
-                return Math.round(Math.random() * 1000000);
+            public getId(id = 1) {
+                return Math.round(Math.random() * 1000000) + id;
             }
         }
 
         const user = new User();
+        const user2 = new User();
+
         expect(user.getId()).toBe(user.getId());
+        expect(user2.getId(2)).toBe(user2.getId(2));
     });
 });

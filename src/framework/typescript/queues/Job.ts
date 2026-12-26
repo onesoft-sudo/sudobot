@@ -19,6 +19,8 @@
 
 import JobState from "@framework/queues/JobState.js";
 import type QueueManager from "@framework/queues/QueueManager.js";
+import type { LongTimer } from "@framework/utils/timeout.js";
+import { clearLongTimeout, setLongTimeout } from "@framework/utils/timeout.js";
 
 class Job<T extends object> {
     public readonly createdAt: Date;
@@ -34,7 +36,7 @@ class Job<T extends object> {
     protected _id: number = -1;
     protected _data: T | null = null;
     protected _state: JobState = JobState.Pending;
-    protected _timeout: Timer | null = null;
+    protected _timeout: LongTimer | null = null;
 
     public constructor(
         manager: QueueManager,
@@ -52,8 +54,7 @@ class Job<T extends object> {
 
         this.manager = manager;
         this.createdAt = createdAt;
-        this.runsAt =
-            typeof runsAt === "number" ? new Date(Date.now() + runsAt) : runsAt;
+        this.runsAt = typeof runsAt === "number" ? new Date(Date.now() + runsAt) : runsAt;
         this.handlerId = handlerId;
         this.guildId = guildId;
         this.userId = userId;
@@ -87,11 +88,7 @@ class Job<T extends object> {
         const callback = async () => {
             this._timeout = null;
             this._state = JobState.Executing;
-            this._state = await this.manager.executeJob<T>(
-                this,
-                this.handlerId,
-                this.data
-            );
+            this._state = await this.manager.executeJob<T>(this, this.handlerId, this.data);
 
             await this.manager.driver.remove(this);
 
@@ -99,9 +96,7 @@ class Job<T extends object> {
                 setImmediate(async () => {
                     await this.manager
                         .create<object>(this.handlerId, {
-                            runsAt: new Date(
-                                this.runsAt.getTime() - this.createdAt.getTime()
-                            ),
+                            runsAt: new Date(this.runsAt.getTime() - this.createdAt.getTime()),
                             channelId: this.channelId ?? undefined,
                             guildId: this.guildId ?? undefined,
                             messageId: this.messageId ?? undefined,
@@ -113,24 +108,20 @@ class Job<T extends object> {
             }
         };
 
-        this._timeout = setTimeout(callback, Math.max(remaining, 1));
+        this._timeout = setLongTimeout(callback, Math.max(remaining, 1));
         this.manager.scheduledJobs.set(this.id, this);
         return true;
     }
 
     public async immediateRun(data: T | null = null) {
         if (this._timeout) {
-            clearTimeout(this._timeout);
+            clearLongTimeout(this._timeout);
             this._timeout = null;
         }
 
         this._data = data;
         this._state = JobState.Executing;
-        this._state = await this.manager.executeJob<T>(
-            this,
-            this.handlerId,
-            this.data
-        );
+        this._state = await this.manager.executeJob<T>(this, this.handlerId, this.data);
 
         await this.manager.driver.remove(this);
     }
@@ -138,7 +129,7 @@ class Job<T extends object> {
     public async cancel() {
         if (this._timeout) {
             this._state = JobState.Canceled;
-            clearTimeout(this._timeout);
+            clearLongTimeout(this._timeout);
             this._timeout = null;
             this.manager.scheduledJobs.delete(this.id);
             await this.manager.driver.remove(this);

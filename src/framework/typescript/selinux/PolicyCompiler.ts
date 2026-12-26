@@ -17,20 +17,20 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { PermissionFlagsBits } from "discord.js";
 import { readFile } from "fs/promises";
-import PolicyModuleParser from "./policyparser/PolicyModuleParser.js";
-import { PolicyModuleSchema, type PolicyModuleType } from "./PolicyModuleSchema.js";
-import ModuleBlockStatementNode from "./policyparser/ast/ModuleBlockStatementNode.js";
+import MessagePackEncoder from "./MessagePackEncoder.js";
 import PoilcyModuleCompilationError from "./PoilcyModuleCompilationError.js";
+import { PolicyModuleSchema, type PolicyModuleType } from "./PolicyModuleSchema.js";
+import AllowDenyStatementNode from "./policyparser/ast/AllowDenyStatementNode.js";
 import type LiteralNode from "./policyparser/ast/LiteralNode.js";
 import { LiteralKind } from "./policyparser/ast/LiteralNode.js";
-import type RootNode from "./policyparser/ast/RootNode.js";
+import ModuleBlockStatementNode from "./policyparser/ast/ModuleBlockStatementNode.js";
+import type Node from "./policyparser/ast/Node.js";
 import RequireBlockStatementNode from "./policyparser/ast/RequireBlockStatementNode.js";
 import RequireTypeStatementNode from "./policyparser/ast/RequireTypeStatementNode.js";
-import AllowDenyStatementNode from "./policyparser/ast/AllowDenyStatementNode.js";
-import { PermissionFlagsBits } from "discord.js";
-import type Node from "./policyparser/ast/Node.js";
-import MessagePackEncoder from "./MessagePackEncoder.js";
+import type RootNode from "./policyparser/ast/RootNode.js";
+import PolicyModuleParser from "./policyparser/PolicyModuleParser.js";
 
 class PolicyCompiler {
     private readonly policyModuleParser = new PolicyModuleParser();
@@ -97,18 +97,36 @@ class PolicyCompiler {
         throw new PoilcyModuleCompilationError(message, this.filename, this.source, node);
     }
 
+    /* TODO: Support custom permission classes along with discord permissions
+             Use the top 16 bits for that. */
     protected compileRuleNode(node: AllowDenyStatementNode, module: PolicyModuleType) {
         const subjectIndex = this.getTypeIndexOrFail(node, node.subject, module);
 
         if (node.isWildcard()) {
             const targetRecord = node.type === "allow" ? module.allow_types : module.deny_types;
-            targetRecord[subjectIndex] = this.resolvePermissionsOrFail(node, node.permissions);
-        }
-        else {
+            const alternateRecord = node.type === "allow" ? module.deny_types : module.allow_types;
+            const permissions = this.resolvePermissionsOrFail(node, node.permissions);
+
+            targetRecord[subjectIndex] ??= 0n;
+            targetRecord[subjectIndex] |= permissions;
+
+            if (subjectIndex in alternateRecord) {
+                alternateRecord[subjectIndex] &= ~permissions;
+            }
+        } else {
             const targetRecord = node.type === "allow" ? module.allow_types_on_targets : module.deny_types_on_targets;
+            const alternateRecord =
+                node.type === "allow" ? module.deny_types_on_targets : module.allow_types_on_targets;
             const targetIndex = this.getTypeIndexOrFail(node, node.target, module);
+            const permissions = this.resolvePermissionsOrFail(node, node.permissions);
+
             targetRecord[subjectIndex] ??= {};
-            targetRecord[subjectIndex][targetIndex] = this.resolvePermissionsOrFail(node, node.permissions);
+            targetRecord[subjectIndex][targetIndex] ??= 0n;
+            targetRecord[subjectIndex][targetIndex] |= permissions;
+
+            if (subjectIndex in alternateRecord && targetIndex in alternateRecord[subjectIndex]) {
+                alternateRecord[subjectIndex][targetIndex] &= ~permissions;
+            }
         }
     }
 
@@ -138,7 +156,7 @@ class PolicyCompiler {
     }
 
     protected compileRequireNode(node: RequireBlockStatementNode, module: PolicyModuleType) {
-        const types = new Set<string>();
+        const types = new Set<string>(module.map_types);
 
         for (const child of node.block.children) {
             if (child instanceof RequireTypeStatementNode) {

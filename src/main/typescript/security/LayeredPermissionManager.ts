@@ -17,16 +17,19 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type Application from "@main/core/Application.js";
 import AbstractImplicitPermissionManager from "@framework/permissions/AbstractImplicitPermissionManager.js";
 import type { GetPermissionsResult } from "@framework/permissions/AbstractPermissionManager.js";
-import type { RawPermissionResolvable, SystemPermissionResolvable } from "@framework/permissions/PermissionResolvable.js";
+import Permission from "@framework/permissions/Permission.js";
+import type {
+    RawPermissionResolvable,
+    SystemPermissionResolvable
+} from "@framework/permissions/PermissionResolvable.js";
+import type Application from "@main/core/Application.js";
+import { permissionProfiles } from "@main/models/PermissionProfile.js";
 import type { Snowflake, User } from "discord.js";
 import { GuildMember, PermissionsBitField } from "discord.js";
+import { and, arrayContains, eq, or } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
-import { permissionProfiles } from "@main/models/PermissionProfile.js";
-import { and, eq, or, sql } from "drizzle-orm";
-import Permission from "@framework/permissions/Permission.js";
 
 type LayeredPermissionCache = Omit<GetPermissionsResult, "discordPermissions"> & {
     profiles: Set<string> | null;
@@ -54,6 +57,10 @@ class LayeredPermissionManager extends AbstractImplicitPermissionManager {
         ttl: 1000 * 60 * 30
     });
 
+    public onMemberUpdate(_oldMember: GuildMember, newMember: GuildMember) {
+        this.cache.delete(`${newMember.guild.id}:${newMember.user.id}`);
+    }
+
     private async computePermissions(member: GuildMember, systemPermissions?: Iterable<SystemPermissionResolvable>) {
         const cache = this.cache.get(`${member.guild.id}:${member.id}`);
 
@@ -65,8 +72,11 @@ class LayeredPermissionManager extends AbstractImplicitPermissionManager {
             where: and(
                 and(eq(permissionProfiles.guildId, member.guild.id), eq(permissionProfiles.disabled, false)),
                 or(
-                    sql`${permissionProfiles.users} @> ${[member.id]}`,
-                    sql`${permissionProfiles.roles} && ${member.roles.cache.map(role => role.id)}`
+                    arrayContains(permissionProfiles.users, [member.id]),
+                    arrayContains(
+                        permissionProfiles.roles,
+                        member.roles.cache.map(role => role.id)
+                    )
                 )
             ),
             orderBy: permissionProfiles.priority
@@ -118,8 +128,8 @@ class LayeredPermissionManager extends AbstractImplicitPermissionManager {
     ): Promise<GetLayeredPermissionResult> {
         if (!(user instanceof GuildMember)) {
             return {
-                ...await super.getPermissions(user, systemPermissions),
-                profiles: null,
+                ...(await super.getPermissions(user, systemPermissions)),
+                profiles: null
             };
         }
 
@@ -127,7 +137,7 @@ class LayeredPermissionManager extends AbstractImplicitPermissionManager {
 
         return {
             ...cache,
-            discordPermissions: cache.discordPermissions.bitfield,
+            discordPermissions: cache.discordPermissions.bitfield
         };
     }
 

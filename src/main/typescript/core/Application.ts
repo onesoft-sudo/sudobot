@@ -20,36 +20,13 @@
 import type { ApplicationOptions } from "@framework/app/Application.js";
 import BaseApplication from "@framework/app/Application.js";
 import GenericShardIPC from "@framework/bus/GenericShardIPC.js";
-import MessageBus, { type IPCRequest } from "@framework/bus/MessageBus.js";
-import { MessageController, WithResourceId } from "@framework/bus/MessageController.js";
+import type MessageBus from "@framework/bus/MessageBus.js";
 import RedisMessageBus from "@framework/bus/RedisMessageBus.js";
-import ShardIPC from "@framework/bus/ShardIPC.js";
+import type ShardIPC from "@framework/bus/ShardIPC.js";
 import type Kernel from "@framework/core/Kernel.js";
 import Database from "@main/database/Database.js";
 import { getEnv } from "@main/env/env.js";
 import { shardBusId } from "@main/utils/shard.js";
-
-@MessageController
-class HealthzController {
-    @WithResourceId("/healthz/index")
-    public index(request: IPCRequest<void>) {
-        return MessageBus.response(request, {
-            payload: {
-                health: "ok",
-                uptime: 5000
-            }
-        });
-    }
-
-    @WithResourceId("/healthz/post")
-    public post(request: IPCRequest<void>) {
-        return MessageBus.response(request, {
-            payload: {
-                updated: true
-            }
-        });
-    }
-}
 
 class Application extends BaseApplication {
     public readonly database = new Database(this, {

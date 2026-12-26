@@ -20,6 +20,7 @@
 import type Application from "@framework/app/Application.js";
 import type RichEmbedBuilder from "@framework/embed/RichEmbedBuilder.js";
 import { requireNonNull } from "@framework/utils/utils.js";
+import type { InteractionDeferReplyOptions } from "discord.js";
 import {
     MessageFlags,
     type ChatInputCommandInteraction,
@@ -64,6 +65,10 @@ class InteractionContext<
             flags: MessageFlags.IsComponentsV2,
             components: richEmbeds
         });
+    }
+
+    public override async defer(options?: InteractionDeferReplyOptions) {
+        await this.commandMessage.deferReply(options);
     }
 }
 

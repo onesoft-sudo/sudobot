@@ -160,11 +160,10 @@ class InfractionManagerService extends Service {
         const configManager = this.application.service(ConfigurationManagerService);
         const config = await configManager.get(ConfigurationType.Guild, guildId);
         const templates = config?.infractions?.reason_templates ?? {};
-        const templateWrapper = config?.infractions?.reason_template_placeholder_wrapper ?? "{{%name%}}";
 
         for (const key in templates) {
-            const placeholder = templateWrapper.replace("%name%", `( *)${key}( *)`);
-            finalReason = finalReason.replace(new RegExp(placeholder, "gi"), templates[key]);
+            const placeholder = `{{${key}}`;
+            finalReason = finalReason.replaceAll(placeholder, templates[key]);
         }
 
         if (abortOnNotFound) {
@@ -276,10 +275,7 @@ class InfractionManagerService extends Service {
             infraction.guildId,
             {
                 embeds: [transformed],
-                files:
-                    infraction.type === InfractionType.Bean || _troll
-                        ? infraction.attachments
-                        : infraction.attachments.map(file => path.join(attachmentStoragePath, file)).filter(existsSync)
+                files: infraction.attachments.map(file => path.join(attachmentStoragePath, file)).filter(existsSync)
             },
             infraction
         );
@@ -363,6 +359,14 @@ class InfractionManagerService extends Service {
                 {
                     id: guild.id,
                     deny: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ReadMessageHistory
+                    ]
+                },
+                {
+                    id: this.application.client.user!.id,
+                    allow: [
                         PermissionFlagsBits.ViewChannel,
                         PermissionFlagsBits.SendMessages,
                         PermissionFlagsBits.ReadMessageHistory
@@ -454,6 +458,8 @@ class InfractionManagerService extends Service {
             this.isTrollInfractionType(type)
         );
 
+        let infractionId: number | undefined;
+
         try {
             const infraction: Infraction = await this.application.database.drizzle.transaction(
                 async (tx): Promise<Infraction> => {
@@ -475,6 +481,7 @@ class InfractionManagerService extends Service {
                         .returning();
 
                     if (type !== InfractionType.Unban && notify) {
+                        /* FIXME: API call inside transaction */
                         const status = await this.notify(user, newInfraction, transformNotificationEmbed);
 
                         if (status !== "notified") {
@@ -503,6 +510,8 @@ class InfractionManagerService extends Service {
                 }
             );
 
+            infractionId = infraction.id;
+
             if (failIfNotNotified && infraction.deliveryStatus === InfractionDeliveryStatus.Failed) {
                 throw new Error("Failed to notify user");
             }
@@ -511,6 +520,17 @@ class InfractionManagerService extends Service {
             return infraction;
         } catch (error) {
             await this.deleteAttachments(attachmentFileLocalNames);
+
+            if (infractionId) {
+                try {
+                    await this.application.database.drizzle
+                        .delete(infractions)
+                        .where(and(eq(infractions.guildId, guildId), eq(infractions.id, infractionId)));
+                } catch (error2) {
+                    throw new AggregateError([error, error2], "Too many errors", { cause: error2 });
+                }
+            }
+
             throw error;
         }
     }
@@ -569,7 +589,11 @@ class InfractionManagerService extends Service {
         )[0];
     }
 
-    private async updateInfractionQueues(infraction: Infraction, duration: Duration | null): Promise<void> {
+    private async updateInfractionQueues(
+        infraction: Infraction,
+        duration: Duration | null,
+        memberOrUser: GuildMember | User | null
+    ): Promise<void> {
         if (!infraction.expiresAt && !duration) {
             return;
         }
@@ -583,6 +607,7 @@ class InfractionManagerService extends Service {
         if (infraction.expiresAt) {
             switch (infraction.type) {
                 case InfractionType.Ban:
+                    // NOTE: Deleting a ban infraction does not unban the user, this is expected.
                     await this.queueService.bulkCancel(UnbanQueue, queue => {
                         return (
                             queue.data?.userId === infraction.userId &&
@@ -593,6 +618,12 @@ class InfractionManagerService extends Service {
 
                     break;
                 case InfractionType.Mute:
+                    if (memberOrUser instanceof GuildMember) {
+                        await memberOrUser
+                            .disableCommunicationUntil(null, "Changing action duration")
+                            .catch(this.application.logger.error);
+                    }
+
                     await this.queueService.bulkCancel(UnmuteQueue, queue => {
                         return (
                             queue.data?.memberId === infraction.userId &&
@@ -634,6 +665,12 @@ class InfractionManagerService extends Service {
 
                     break;
                 case InfractionType.Mute:
+                    if (memberOrUser instanceof GuildMember) {
+                        await memberOrUser
+                            .disableCommunicationUntil(duration.fromNowMilliseconds(), "Changing action duration")
+                            .catch(this.application.logger.error);
+                    }
+
                     await this.queueService
                         .create(UnmuteQueue, {
                             guildId: guild.id,
@@ -649,8 +686,8 @@ class InfractionManagerService extends Service {
                 case InfractionType.Role:
                     {
                         const metadata = infraction.metadata as {
-                            roleIds: Snowflake[];
-                            mode: "add" | "remove";
+                            roles: Snowflake[];
+                            mode: "give" | "take";
                         };
 
                         await this.queueService
@@ -661,7 +698,7 @@ class InfractionManagerService extends Service {
                             .schedule({
                                 guildId: guild.id,
                                 memberId: infraction.userId,
-                                roleIds: metadata.roleIds,
+                                roleIds: metadata.roles,
                                 mode: metadata.mode,
                                 infractionId: infraction.id,
                                 reason: infraction.reason
@@ -682,7 +719,8 @@ class InfractionManagerService extends Service {
         guildId: Snowflake,
         id: number,
         duration: Duration | null,
-        notify: boolean
+        notify: boolean,
+        memberOrUser: GuildMember | User
     ): Promise<DurationUpdateResult> {
         const infraction: Infraction | undefined = await this.getById(guildId, id);
 
@@ -722,7 +760,7 @@ class InfractionManagerService extends Service {
             }
         }
 
-        await this.updateInfractionQueues(infraction, duration);
+        await this.updateInfractionQueues(infraction, duration, memberOrUser);
 
         const [updatedInfraction] = await this.application.database.drizzle
             .update(infractions)
@@ -785,7 +823,14 @@ class InfractionManagerService extends Service {
         }
 
         if ([InfractionType.Ban, InfractionType.Mute, InfractionType.Role].includes(infraction.type)) {
-            await this.updateInfractionQueues(infraction, null);
+            const guild = this.application.client.guilds.cache.get(guildId);
+
+            if (!guild) {
+                return undefined;
+            }
+
+            const memberOrUser = await fetchMember(guild, infraction.userId);
+            await this.updateInfractionQueues(infraction, null, memberOrUser);
         }
 
         await this.deleteAttachments(infraction.attachments);
@@ -820,11 +865,19 @@ class InfractionManagerService extends Service {
             return 0;
         }
 
+        const guild = this.application.client.guilds.cache.get(guildId);
+
+        if (!guild) {
+            return 0;
+        }
+
+        const memberOrUser = await fetchMember(guild, userId);
+
         const attachmentStoragePath = systemPrefix("storage/attachments");
 
         for (const infraction of returnedInfractions) {
             if ([InfractionType.Ban, InfractionType.Mute, InfractionType.Role].includes(infraction.type)) {
-                this.updateInfractionQueues(infraction, null).catch(this.application.logger.error);
+                this.updateInfractionQueues(infraction, null, memberOrUser).catch(this.application.logger.error);
             }
 
             for (const file of infraction.attachments) {
@@ -1001,8 +1054,8 @@ class InfractionManagerService extends Service {
             createdAt: new Date(),
             expiresAt: duration?.fromNow() ?? null,
             metadata: {
-                deletionTimeframe: deletionTimeframe?.fromNowMilliseconds(),
-                duration: duration?.fromNowMilliseconds()
+                deletionTimeframe: deletionTimeframe?.toMilliseconds(),
+                duration: duration?.toMilliseconds()
             },
             queueId: 0,
             updatedAt: new Date(),
@@ -1067,8 +1120,8 @@ class InfractionManagerService extends Service {
             payload: {
                 expiresAt: payload.duration?.fromNow(),
                 metadata: {
-                    deletionTimeframe: payload.deletionTimeframe?.fromNowMilliseconds(),
-                    duration: payload.duration?.fromNowMilliseconds(),
+                    deletionTimeframe: payload.deletionTimeframe?.toMilliseconds(),
+                    duration: payload.duration?.toMilliseconds(),
                     softban: immediateUnban
                 }
             }
@@ -1488,7 +1541,7 @@ class InfractionManagerService extends Service {
             }
 
             if (mode === "timeout" && duration) {
-                await member.timeout(duration.toMilliseconds(), `${moderator.username} - ${reason}`);
+                await member.disableCommunicationUntil(duration.toMilliseconds(), `${moderator.username} - ${reason}`);
             } else if (mode === "role" && role) {
                 await member.roles.add(role, `${moderator.username} - ${reason}`);
             } else {
@@ -1505,6 +1558,14 @@ class InfractionManagerService extends Service {
                     errorType: "api_error",
                     code: +error.code
                 });
+            }
+
+            if (rolesTaken) {
+                try {
+                    await member.roles.set(rolesTaken, `${moderator.username} - ${reason}`);
+                } catch (error) {
+                    this.application.logger.error(error);
+                }
             }
 
             return {
@@ -1527,7 +1588,7 @@ class InfractionManagerService extends Service {
             payload: {
                 metadata: {
                     type: role ? "role" : "timeout",
-                    duration: duration?.fromNowMilliseconds(),
+                    duration: duration?.toMilliseconds(),
                     roles_taken: rolesTaken
                 },
                 expiresAt: duration ? duration.fromNow() : undefined
@@ -1917,7 +1978,7 @@ class InfractionManagerService extends Service {
                     memberId: member.id,
                     guildId: guild.id,
                     roleIds: roles.map(role => (typeof role === "string" ? role : role.id)),
-                    mode: mode === "give" ? "remove" : "add",
+                    mode: mode === "give" ? "take" : "give",
                     reason: `${moderator.username} - ${reason}`,
                     infractionId: infraction.id
                 });
@@ -2108,25 +2169,11 @@ class InfractionManagerService extends Service {
 
     public async createClearMessageReactions(
         payload: CreateClearMessageReactionsPayload<false>
-    ): Promise<MessageBulkDeleteResult> {
-        const {
-            moderator,
-            user,
-            reason,
-            guildId,
-            transformNotificationEmbed,
-            channel,
-            count,
-            respond = true,
-            attachments
-        } = payload;
+    ): Promise<MessageReactionBulkDeleteResult> {
+        const { moderator, reason, guildId, channel, count, respond = true } = payload;
 
-        if (!user && !count) {
-            throw new Error("Must provide either user or count");
-        }
-
-        if (count && count > 100) {
-            throw new Error("Cannot bulk delete more than 100 messages at once");
+        if (count > 100) {
+            throw new Error("Cannot bulk fetch more than 100 message at once");
         }
 
         const guild = this.getGuild(payload.guildId);
@@ -2139,22 +2186,7 @@ class InfractionManagerService extends Service {
             };
         }
 
-        let infraction: Infraction | undefined;
-
-        if (user) {
-            infraction = await this.createInfraction({
-                guildId,
-                moderator,
-                reason,
-                transformNotificationEmbed,
-                type: InfractionType.ReactionClear,
-                user,
-                notify: false,
-                attachments
-            });
-        }
-
-        const deletedReactions = [];
+        let deletedReactions = 0;
 
         try {
             const messages = await channel.messages.fetch({
@@ -2166,19 +2198,8 @@ class InfractionManagerService extends Service {
                     continue;
                 }
 
-                for (const reaction of message.reactions.cache.values()) {
-                    if (user && !reaction.users.cache.has(user.id)) {
-                        continue;
-                    }
-
-                    if (user) {
-                        reaction.users.remove(user.id).catch(this.application.logger.error);
-                    } else {
-                        reaction.remove().catch(this.application.logger.error);
-                    }
-
-                    deletedReactions.push(reaction);
-                }
+                deletedReactions += message.reactions.cache.size;
+                await message.reactions.removeAll();
             }
         } catch (error) {
             this.application.logger.error(error);
@@ -2206,8 +2227,8 @@ class InfractionManagerService extends Service {
             const message = await channel
                 .send({
                     content: `${emoji(this.application, "check")} Cleared ${bold(
-                        deletedReactions.length.toString()
-                    )} message reactions${user ? ` from user ${bold(user.username)}` : ""}`
+                        deletedReactions.toString()
+                    )} message reactions`
                 })
                 .catch(this.application.logger.error);
 
@@ -2222,10 +2243,8 @@ class InfractionManagerService extends Service {
 
         this.auditLoggingService
             .emitLogEvent(guildId, LogEventType.MessageReactionClear, {
-                user,
                 moderator,
                 reason,
-                infractionId: infraction?.id,
                 channel,
                 reactions: deletedReactions
             })
@@ -2233,8 +2252,7 @@ class InfractionManagerService extends Service {
 
         return {
             status: "success",
-            count: deletedReactions.length,
-            infraction
+            count: deletedReactions
         };
     }
 
@@ -2563,15 +2581,15 @@ class InfractionManagerService extends Service {
                 expiresAt: duration?.fromNow(),
                 attachments: attachmentFileLocalNames,
                 metadata: {
-                    deletionTimeframe: deletionTimeframe?.fromNowMilliseconds(),
-                    duration: duration?.fromNowMilliseconds()
+                    deletionTimeframe: deletionTimeframe?.toMilliseconds(),
+                    duration: duration?.toMilliseconds()
                 },
                 deliveryStatus: InfractionDeliveryStatus.NotDelivered
             });
         }
 
         if (infractionCreatePayloads.length > 0) {
-            this.application.database.drizzle
+            await this.application.database.drizzle
                 .insert(infractions)
                 .values(infractionCreatePayloads)
                 .then()
@@ -3006,9 +3024,8 @@ type CreateClearMessagesPayload<E extends boolean> = Omit<CommonOptions<E>, "not
 };
 
 type CreateClearMessageReactionsPayload<E extends boolean> = Omit<CommonOptions<E>, "notify"> & {
-    user?: User;
     channel: GuildTextBasedChannel;
-    count?: number;
+    count: number;
     respond?: boolean;
 };
 
@@ -3089,6 +3106,13 @@ type MessageBulkDeleteResult =
           status: "success";
           count: number;
           infraction?: Infraction;
+      }
+    | Omit<Extract<InfractionCreateResult<false>, { status: "failed" }>, "infraction">;
+
+type MessageReactionBulkDeleteResult =
+    | {
+          status: "success";
+          count: number;
       }
     | Omit<Extract<InfractionCreateResult<false>, { status: "failed" }>, "infraction">;
 

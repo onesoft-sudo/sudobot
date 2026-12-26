@@ -5,13 +5,14 @@ import RestStringArgument from "@framework/arguments/RestStringArgument.js";
 import UserArgument from "@framework/arguments/UserArgument.js";
 import Command from "@framework/commands/Command.js";
 import { CommandMode } from "@framework/commands/CommandMode.js";
-import type Context from "@framework/commands/Context.js";
+import InteractionContext from "@framework/commands/InteractionContext.js";
+import LegacyContext from "@framework/commands/LegacyContext.js";
 import { Inject } from "@framework/container/Inject.js";
 import InvalidStateError from "@framework/errors/InvalidStateError.js";
 import InfractionManagerService from "@main/services/InfractionManagerService.js";
 import { DefaultArgumentErrorMessages } from "@main/utils/DefaultArgumentErrorMessages.js";
 import { DefaultArgumentRules } from "@main/utils/DefaultArgumentRules.js";
-import { CommandInteraction, Message, PermissionFlagsBits } from "discord.js";
+import { ChatInputCommandInteraction, CommandInteraction, Message, PermissionFlagsBits } from "discord.js";
 
 class WarnCommand extends Command {
     public override readonly name = "warn";
@@ -68,12 +69,18 @@ class WarnCommand extends Command {
     @Inject()
     private readonly infractionManager!: InfractionManagerService;
 
-    public override async execute(context: Context, args: ArgumentsOf<WarnCommand>, options: OptionsOf<WarnCommand>) {
+    public override async execute(
+        context: LegacyContext | InteractionContext<ChatInputCommandInteraction>,
+        args: ArgumentsOf<WarnCommand>,
+        options: OptionsOf<WarnCommand>
+    ) {
         const { user, reason } = args;
 
         if (!context.inGuild()) {
             throw new InvalidStateError();
         }
+
+        await context.defer();
 
         const attachments =
             context.commandMessage instanceof CommandInteraction && context.commandMessage.isChatInputCommand()
@@ -84,10 +91,9 @@ class WarnCommand extends Command {
                   ? [...context.commandMessage.attachments.values()]
                   : undefined;
 
-        const notify =
-            context.isInteractive() && context.commandMessage.isChatInputCommand()
-                ? !!context.commandMessage.options.getBoolean("notify")
-                : options.silent !== OPTION_PRESENT_NO_ARG;
+        const notify = context.isInteractive()
+            ? (context.commandMessage.options.getBoolean("notify") ?? true)
+            : options.silent !== OPTION_PRESENT_NO_ARG;
 
         const result = await this.infractionManager.createWarning({
             guildId: context.guildId,

@@ -54,7 +54,7 @@ describe("PolicyManagerAVC", () => {
 
     it("can load policies", async ({ expect }) => {
         const policy: PolicyModuleType = makePolicy("base", {
-            allow_types: ["0"],
+            allow_types: [0n],
             map_types: ["unlabeled_t"],
             deny_types: [],
             allow_types_on_targets: {},

@@ -100,6 +100,9 @@ class MuteCommand extends Command {
                 option.setName("notify").setDescription("Whether to notify the user (default: true)")
             )
             .addStringOption(option =>
+                option.setName("duration").setDescription("Duration of the mute (default: indefinite)")
+            )
+            .addStringOption(option =>
                 option
                     .setName("mode")
                     .setDescription("Mute operation mode")
@@ -142,6 +145,8 @@ class MuteCommand extends Command {
             throw new InvalidStateError();
         }
 
+        await context.defer();
+
         const attachments =
             context.commandMessage instanceof CommandInteraction && context.commandMessage.isChatInputCommand()
                 ? context.commandMessage.options.getAttachment("attachment")
@@ -152,7 +157,7 @@ class MuteCommand extends Command {
                   : undefined;
 
         const notify = context.isInteractive()
-            ? !context.commandMessage.options.getBoolean("notify")
+            ? (context.commandMessage.options.getBoolean("notify") ?? true)
             : options.silent !== OPTION_PRESENT_NO_ARG;
 
         const hard = context.isInteractive()

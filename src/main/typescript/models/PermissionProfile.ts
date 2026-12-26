@@ -29,7 +29,7 @@ export const permissionProfiles = pgTable("permission_profiles", {
     grantedDiscordPermissions: bigint("granted_discord_permissions", { mode: "bigint" })
         .notNull()
         .default(sql`'0'`),
-    deniedDiscordPermissions: bigint("granted_system_permissions", { mode: "bigint" })
+    deniedDiscordPermissions: bigint("denied_discord_permissions", { mode: "bigint" })
         .notNull()
         .default(sql`'0'`),
     grantedSystemPermissions: text("granted_system_permissions")
@@ -37,7 +37,7 @@ export const permissionProfiles = pgTable("permission_profiles", {
         .array()
         .notNull()
         .default(sql`'{}'`),
-    deniedSystemPermissions: text("granted_system_permissions")
+    deniedSystemPermissions: text("denied_system_permissions")
         .notNull()
         .array()
         .notNull()

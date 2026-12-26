@@ -24,15 +24,15 @@ import LiteralNode, { LiteralKind } from "./ast/LiteralNode.js";
 import ModuleBlockPropertyNode from "./ast/ModuleBlockPropertyNode.js";
 import ModuleBlockStatementNode from "./ast/ModuleBlockStatementNode.js";
 import type Node from "./ast/Node.js";
+import RequireBlockStatementNode from "./ast/RequireBlockStatementNode.js";
+import RequireTypeStatementNode from "./ast/RequireTypeStatementNode.js";
+import RootNode from "./ast/RootNode.js";
 import PolicyModuleParserError from "./PolicyModuleParserError.js";
 import type { Token } from "./PolicyModuleParserTypes.js";
 import { PolicyModuleTokenType } from "./PolicyModuleTokenType.js";
-import RootNode from "./ast/RootNode.js";
-import RequireBlockStatementNode from "./ast/RequireBlockStatementNode.js";
-import RequireTypeStatementNode from "./ast/RequireTypeStatementNode.js";
 
 class PolicyModuleParser {
-    private static SIMPLE_TOKENS = {
+    private static readonly SIMPLE_TOKENS = {
         "{": PolicyModuleTokenType.BraceOpen,
         "}": PolicyModuleTokenType.BraceClose,
         ";": PolicyModuleTokenType.Semicolon,
@@ -41,10 +41,10 @@ class PolicyModuleParser {
         "-": PolicyModuleTokenType.Minus,
         "*": PolicyModuleTokenType.Times,
         "/": PolicyModuleTokenType.Slash,
-        "%": PolicyModuleTokenType.Percent,
+        "%": PolicyModuleTokenType.Percent
     };
 
-    private static KEYWORDS = {
+    private static readonly KEYWORDS = {
         allow: PolicyModuleTokenType.Allow,
         deny: PolicyModuleTokenType.Deny,
         require: PolicyModuleTokenType.Require,
@@ -55,6 +55,8 @@ class PolicyModuleParser {
         true: PolicyModuleTokenType.True,
         false: PolicyModuleTokenType.False
     };
+
+    private static readonly KEYWORD_LIST = Object.getOwnPropertyNames(this.KEYWORDS);
 
     private tokenIndex = 0;
     private tokens: Token[] = [];
@@ -104,8 +106,7 @@ class PolicyModuleParser {
             if (statement instanceof ModuleBlockStatementNode) {
                 if (!moduleParsed) {
                     moduleParsed = true;
-                }
-                else {
+                } else {
                     throw new PolicyModuleParserError(
                         "Multiple 'module' block declarations are not allowed",
                         statement.range
@@ -464,8 +465,7 @@ class PolicyModuleParser {
                 if (content[i].includes("\n") || content[i].includes("\r")) {
                     line++;
                     column = 1;
-                }
-                else {
+                } else {
                     column++;
                 }
 
@@ -540,8 +540,7 @@ class PolicyModuleParser {
                     if (content[i].includes("\n") || content[i].includes("\r")) {
                         line++;
                         column = 1;
-                    }
-                    else {
+                    } else {
                         column++;
                     }
 
@@ -607,10 +606,9 @@ class PolicyModuleParser {
                 }
 
                 tokens.push({
-                    type:
-                        identifier in PolicyModuleParser.KEYWORDS
-                            ? PolicyModuleParser.KEYWORDS[identifier as keyof typeof PolicyModuleParser.KEYWORDS]
-                            : PolicyModuleTokenType.Identifier,
+                    type: PolicyModuleParser.KEYWORD_LIST.includes(identifier)
+                        ? PolicyModuleParser.KEYWORDS[identifier as keyof typeof PolicyModuleParser.KEYWORDS]
+                        : PolicyModuleTokenType.Identifier,
                     value: identifier,
                     loc: {
                         start,

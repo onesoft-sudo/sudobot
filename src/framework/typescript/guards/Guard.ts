@@ -22,8 +22,8 @@ import type Command from "@framework/commands/Command.js";
 import type Context from "@framework/commands/Context.js";
 import Singleton from "@framework/objects/Singleton.js";
 import type { Awaitable } from "discord.js";
-import { GuardStatusCode } from "./GuardStatusCode.js";
 import type { GuardResolvable } from "./GuardResolvable.js";
+import { GuardStatusCode } from "./GuardStatusCode.js";
 
 abstract class Guard<in T extends Command = Command> extends Singleton {
     protected readonly application: Application;
@@ -52,7 +52,7 @@ abstract class Guard<in T extends Command = Command> extends Singleton {
         context: Context,
         guards: Iterable<GuardResolvable<T>>
     ) {
-        for (const guard of guards) {
+        loop: for (const guard of guards) {
             const instance = typeof guard === "function" ? new guard(context.application) : guard;
             const code = await instance.run(command, context);
 
@@ -64,7 +64,7 @@ abstract class Guard<in T extends Command = Command> extends Singleton {
                     return guard;
 
                 case GuardStatusCode.Bail:
-                    break;
+                    break loop;
             }
         }
 

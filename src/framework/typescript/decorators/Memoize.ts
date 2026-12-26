@@ -26,23 +26,29 @@ export function Memoize<T extends object>(target: T, propertyKey: PropertyKey, c
         return;
     }
 
+    let valueMap = new WeakMap<object, unknown>();
     const current = target[propertyKey as keyof T] as AnyFunction;
-    let memoizedValue: unknown;
-    let memoized = false;
 
     context.value = function (this: unknown, ...args: never[]) {
-        if (!memoized) {
-            memoizedValue = current.call(this, ...args);
+        if (this === null || typeof this !== "object") {
+            throw new TypeError("Cannot use @Memoize with this being non-object");
         }
 
-        memoized = true;
-        return memoizedValue;
+        const memoized = valueMap.has(this);
+
+        if (!memoized) {
+            const memoizedValue = current.call(this, ...args);
+            valueMap.set(this, memoizedValue);
+            return memoizedValue;
+        }
+
+        return valueMap.get(this)!;
     };
 
     Object.defineProperty(context.value, memoizedStateSymbol, {
         value: {
             reset: () => {
-                memoized = false;
+                valueMap = new WeakMap();;
             }
         }
     });

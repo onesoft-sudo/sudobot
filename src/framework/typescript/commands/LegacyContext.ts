@@ -17,15 +17,12 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-    MessageFlags,
-    type Message,
-    type MessageCreateOptions
-} from "discord.js";
-import CommandContextType from "./CommandContextType.js";
-import Context, { type ContextReplyOptions } from "./Context.js";
 import type Application from "@framework/app/Application.js";
 import type RichEmbedBuilder from "@framework/embed/RichEmbedBuilder.js";
+import type { InteractionDeferReplyOptions } from "discord.js";
+import { MessageFlags, type Message, type MessageCreateOptions } from "discord.js";
+import CommandContextType from "./CommandContextType.js";
+import Context, { type ContextReplyOptions } from "./Context.js";
 
 class LegacyContext extends Context<CommandContextType.Legacy> {
     public override readonly type = CommandContextType.Legacy;
@@ -51,19 +48,19 @@ class LegacyContext extends Context<CommandContextType.Legacy> {
         this.args = args;
     }
 
-    public override reply(
-        options: ContextReplyOptions
-    ): Promise<Message<boolean>> {
+    public override reply(options: ContextReplyOptions): Promise<Message<boolean>> {
         return this.commandMessage.reply(options as MessageCreateOptions);
     }
 
-    public override replyRichEmbed(
-        ...richEmbeds: RichEmbedBuilder[]
-    ): Promise<Message<boolean>> {
+    public override replyRichEmbed(...richEmbeds: RichEmbedBuilder[]): Promise<Message<boolean>> {
         return this.reply({
             flags: MessageFlags.IsComponentsV2,
             components: richEmbeds
         });
+    }
+
+    public override defer(_options?: InteractionDeferReplyOptions) {
+        return Promise.resolve();
     }
 }
 

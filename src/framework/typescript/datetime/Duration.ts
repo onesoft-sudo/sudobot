@@ -209,6 +209,11 @@ class Duration implements BehavesLikePrimitive, JSONSerializable<number> {
                 ms += Duration.evalUnit(unit, value);
             } else {
                 const key = this.keys[unit as keyof typeof this.keys];
+
+                if (!key) {
+                    throw new DurationParseError(`Invalid unit: ${unit}`);
+                }
+
                 payload[key] = value;
             }
         }

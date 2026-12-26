@@ -18,27 +18,30 @@
  */
 
 import type { Snowflake } from "discord.js";
-import { PolicyModuleTypeLabelCommonPatternSchema, PolicyModuleTypeLabelMemberPatternSchema } from "./PolicyModuleSchema.js";
 import { z } from "zod";
+import {
+    PolicyModuleTypeLabelCommonPatternSchema,
+    PolicyModuleTypeLabelMemberPatternSchema
+} from "./PolicyModuleSchema.js";
 
 export const AVCSchema = z.object({
     details: z.object({
-        version: z.int().min(0),
+        version: z.int().min(0)
     }),
     typeLabelPatterns: z.object({
         members: z.array(PolicyModuleTypeLabelCommonPatternSchema),
         roles: z.array(PolicyModuleTypeLabelCommonPatternSchema),
         channels: z.array(PolicyModuleTypeLabelCommonPatternSchema),
-        memberPatterns: z.array(PolicyModuleTypeLabelMemberPatternSchema),
+        memberPatterns: z.array(PolicyModuleTypeLabelMemberPatternSchema)
     }),
-    mapTypes: z.any(),
-    allowTypes: z.any(),
-    denyTypes: z.any(),
-    allowTypesOnTargets: z.any(),
-    denyTypesOnTargets: z.any(),
-    mapTypeIds: z.any(),
-    entityContexts: z.any(),
-    nextTypeId: z.int()
+    mapTypes: z.map(z.int(), z.string()).min(1),
+    allowTypes: z.map(z.int(), z.bigint()),
+    denyTypes: z.map(z.int(), z.bigint()),
+    allowTypesOnTargets: z.map(z.bigint(), z.bigint()),
+    denyTypesOnTargets: z.map(z.bigint(), z.bigint()),
+    mapTypeIds: z.map(z.string(), z.int()).min(1),
+    entityContexts: z.map(z.string(), z.int()),
+    nextTypeId: z.int().min(1)
 });
 
 export const CacheSchema = z.object({

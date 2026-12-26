@@ -18,5 +18,5 @@
  */
 
 export enum Limits {
-    Reason = 2000
+    Reason = 512 /* Same lower limit since audit log reasons are limited by 512-characters max */
 }

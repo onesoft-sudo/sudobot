@@ -5,13 +5,14 @@ import GuildMemberArgument from "@framework/arguments/GuildMemberArgument.js";
 import RestStringArgument from "@framework/arguments/RestStringArgument.js";
 import Command from "@framework/commands/Command.js";
 import { CommandMode } from "@framework/commands/CommandMode.js";
-import type Context from "@framework/commands/Context.js";
+import InteractionContext from "@framework/commands/InteractionContext.js";
+import LegacyContext from "@framework/commands/LegacyContext.js";
 import { Inject } from "@framework/container/Inject.js";
 import InvalidStateError from "@framework/errors/InvalidStateError.js";
 import InfractionManagerService from "@main/services/InfractionManagerService.js";
 import { DefaultArgumentErrorMessages } from "@main/utils/DefaultArgumentErrorMessages.js";
 import { DefaultArgumentRules } from "@main/utils/DefaultArgumentRules.js";
-import { CommandInteraction, Message, PermissionFlagsBits } from "discord.js";
+import { ChatInputCommandInteraction, CommandInteraction, Message, PermissionFlagsBits } from "discord.js";
 
 class UnmuteCommand extends Command {
     public override readonly name = "unmute";
@@ -69,7 +70,7 @@ class UnmuteCommand extends Command {
     private readonly infractionManager!: InfractionManagerService;
 
     public override async execute(
-        context: Context,
+        context: LegacyContext | InteractionContext<ChatInputCommandInteraction>,
         args: ArgumentsOf<UnmuteCommand>,
         options: OptionsOf<UnmuteCommand>
     ) {
@@ -78,6 +79,8 @@ class UnmuteCommand extends Command {
         if (!context.inGuild()) {
             throw new InvalidStateError();
         }
+
+        await context.defer();
 
         const attachments =
             context.commandMessage instanceof CommandInteraction && context.commandMessage.isChatInputCommand()
@@ -88,10 +91,9 @@ class UnmuteCommand extends Command {
                   ? [...context.commandMessage.attachments.values()]
                   : undefined;
 
-        const notify =
-            context.isInteractive() && context.commandMessage.isChatInputCommand()
-                ? !!context.commandMessage.options.getBoolean("notify")
-                : options.silent !== OPTION_PRESENT_NO_ARG;
+        const notify = context.isInteractive()
+            ? (context.commandMessage.options.getBoolean("notify") ?? true)
+            : options.silent !== OPTION_PRESENT_NO_ARG;
 
         const result = await this.infractionManager.createUnmute({
             guildId: context.guildId,

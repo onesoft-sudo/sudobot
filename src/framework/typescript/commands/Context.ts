@@ -18,8 +18,10 @@
  */
 
 import type Application from "@framework/app/Application.js";
+import type RichEmbedBuilder from "@framework/embed/RichEmbedBuilder.js";
+import type { If } from "@framework/types/Utils.js";
 import { emoji } from "@framework/utils/emoji.js";
-import type { Guild, GuildMember, Snowflake } from "discord.js";
+import type { Guild, GuildMember, InteractionDeferReplyOptions, Snowflake } from "discord.js";
 import {
     type ChatInputCommandInteraction,
     type ContextMenuCommandInteraction,
@@ -31,8 +33,6 @@ import {
 import CommandContextType from "./CommandContextType.js";
 import type InteractionContext from "./InteractionContext.js";
 import type LegacyContext from "./LegacyContext.js";
-import type RichEmbedBuilder from "@framework/embed/RichEmbedBuilder.js";
-import type { If } from "@framework/types/Utils.js";
 
 export type ContextReplyOptions = InteractionReplyOptions | InteractionEditReplyOptions | MessageCreateOptions | string;
 
@@ -46,6 +46,7 @@ abstract class Context<T extends CommandContextType = CommandContextType, G exte
         this.application = application;
     }
 
+    public abstract defer(options?: InteractionDeferReplyOptions): Promise<void>;
     public abstract reply(options: ContextReplyOptions): Promise<Message<boolean>>;
     public abstract replyRichEmbed(...richEmbeds: RichEmbedBuilder[]): Promise<Message<boolean>>;
 
@@ -97,9 +98,19 @@ abstract class Context<T extends CommandContextType = CommandContextType, G exte
         const newOptions =
             typeof options === "string"
                 ? {
-                      content: `${emoji(this.application, "error")} ${options}`
+                      content: `${emoji(this.application, "error")} ${options}`,
+                      allowedMentions: {
+                          parse: [],
+                          roles: [],
+                          users: []
+                      }
                   }
                 : {
+                      allowedMentions: {
+                          parse: [],
+                          roles: [],
+                          users: []
+                      },
                       ...options,
                       content: `${emoji(this.application, "error")} ${options.content}`
                   };
@@ -111,9 +122,19 @@ abstract class Context<T extends CommandContextType = CommandContextType, G exte
         const newOptions =
             typeof options === "string"
                 ? {
-                      content: `${emoji(this.application, "check")} ${options}`
+                      content: `${emoji(this.application, "check")} ${options}`,
+                      allowedMentions: {
+                          parse: [],
+                          roles: [],
+                          users: []
+                      }
                   }
                 : {
+                      allowedMentions: {
+                          parse: [],
+                          roles: [],
+                          users: []
+                      },
                       ...options,
                       content: `${emoji(this.application, "check")} ${options.content}`
                   };

@@ -28,7 +28,6 @@ import type {
     GuildMember,
     GuildTextBasedChannel,
     Message,
-    MessageReaction,
     PartialMessage,
     PartialUser,
     ReadonlyCollection,
@@ -197,7 +196,7 @@ export type LogMessageBulkDeletePayload = Omit<LogModerationActionCommonPayload,
 };
 
 export type LogMessageReactionClearPayload = Omit<LogModerationActionCommonPayload, "moderator" | "guild"> & {
-    reactions: MessageReaction[];
+    reactions: number;
     channel: GuildTextBasedChannel;
     moderator?: User;
     infractionId?: number;

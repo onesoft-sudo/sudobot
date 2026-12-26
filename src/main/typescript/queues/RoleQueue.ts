@@ -27,7 +27,7 @@ type RoleQueuePayload = {
     guildId: Snowflake;
     roleIds: Snowflake[];
     reason?: string;
-    mode: "add" | "remove";
+    mode: "give" | "take";
     infractionId: number;
 };
 
@@ -36,13 +36,7 @@ class RoleQueue extends AbstractQueuedJob<RoleQueuePayload> {
         return "role";
     }
 
-    public async execute({
-        guildId,
-        memberId,
-        mode,
-        roleIds,
-        reason
-    }: RoleQueuePayload) {
+    public async execute({ guildId, memberId, mode, roleIds, reason }: RoleQueuePayload) {
         const guild = this.application.client.guilds.cache.get(guildId);
 
         if (!guild) {
@@ -55,7 +49,7 @@ class RoleQueue extends AbstractQueuedJob<RoleQueuePayload> {
             return JobState.Failure;
         }
 
-        if (mode === "add") {
+        if (mode === "give") {
             await member.roles.add(roleIds, reason).catch(console.error);
         } else {
             await member.roles.remove(roleIds, reason).catch(console.error);

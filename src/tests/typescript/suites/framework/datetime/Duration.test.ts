@@ -18,6 +18,7 @@
  */
 
 import Duration from "@framework/datetime/Duration.js";
+import DurationParseError from "@framework/datetime/DurationParseError.js";
 import { describe, expect, it } from "vitest";
 
 describe("Duration", () => {
@@ -171,7 +172,7 @@ describe("Duration", () => {
         });
 
         it("should return the duration", () => {
-            expect(Duration.fromDurationStringExpression("1y4month2d6h20minutes")).toEqual(
+            expect(Duration.fromDurationStringExpression("1y4month2d 6h20minutes")).toEqual(
                 new Duration({
                     years: 1,
                     months: 4,
@@ -183,6 +184,10 @@ describe("Duration", () => {
                     milliseconds: 0
                 })
             );
+        });
+
+        it("should throw errors when the expression is invalid", () => {
+            expect(() => Duration.fromDurationStringExpression("10min")).toThrow(DurationParseError);
         });
     });
 

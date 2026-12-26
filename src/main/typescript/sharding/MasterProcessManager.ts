@@ -163,7 +163,7 @@ class MasterProcessManager {
         shardCount: number,
         signal?: AbortSignal,
         argv: string[] = []
-    ) {
+    ): Promise<never> {
         let restarts = 0;
         let lastRestart: number = 0;
 
@@ -179,9 +179,8 @@ class MasterProcessManager {
             ]);
 
             if (Date.now() - lastRestart <= 30000 && restarts >= 10) {
-                this.logger.error(`Shard ${shardId}: 10 restarts in 30 seconds -- aborting now`);
-
-                return false;
+                this.logger.error(`Shard ${shardId}: 10 restarts in 30 seconds -- red alert`);
+                restarts = 0;
             }
 
             this.logger.info(`Shard ${shardId} exited, starting again in 5 seconds`);

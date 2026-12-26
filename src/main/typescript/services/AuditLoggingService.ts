@@ -913,7 +913,7 @@ class AuditLoggingService extends Service {
                 embeds: [
                     {
                         title: "Bulk Reaction Deletion",
-                        description: `Deleted **${reactions.length}** message reactions in ${channel}.`,
+                        description: `Deleted **${reactions}** message reactions in ${channel}.`,
                         color: Colors.DarkRed,
                         timestamp: new Date().toISOString(),
                         fields,

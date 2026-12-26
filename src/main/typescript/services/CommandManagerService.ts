@@ -114,7 +114,7 @@ class CommandManagerService extends Service implements HasEventListeners {
     ): Promise<boolean> {
         const command = this.commands.get(interaction.commandName);
 
-        if (!command || !command.contexts.includes(CommandContextType.Legacy)) {
+        if (!command || !command.contexts.includes(CommandContextType.Interactive)) {
             return false;
         }
 

@@ -35,7 +35,7 @@ export const PolicyModuleTypeLabelMemberPatternSchema = z.object({
 
 export const PolicyModuleSchema = z.object({
     policy_module: z.object({
-        name: z.string().prefault(() => `${Date.now}${Math.random() * 10000}`),
+        name: z.string().prefault(() => `${Date.now()}${Math.random() * 10000}`),
         version: z.int().min(0).max(1000),
         author: z.string().optional()
     }),
@@ -46,10 +46,10 @@ export const PolicyModuleSchema = z.object({
             memberPatterns: z.array(PolicyModuleTypeLabelMemberPatternSchema)
         })
         .optional(),
-    allow_types: z.array(z.union([z.string(), z.bigint()])),
-    deny_types: z.array(z.union([z.string(), z.bigint()])),
-    allow_types_on_targets: z.record(z.int(), z.record(z.int(), z.union([z.string(), z.bigint()]))),
-    deny_types_on_targets: z.record(z.int(), z.record(z.int(), z.union([z.string(), z.bigint()])))
+    allow_types: z.array(z.bigint()),
+    deny_types: z.array(z.bigint()),
+    allow_types_on_targets: z.record(z.int(), z.record(z.int(), z.bigint())),
+    deny_types_on_targets: z.record(z.int(), z.record(z.int(), z.bigint()))
 });
 
 export type PolicyModuleType = z.infer<typeof PolicyModuleSchema>;

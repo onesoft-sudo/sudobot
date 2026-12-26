@@ -17,12 +17,17 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import AbstractPermissionManager, { type GetPermissionsResult } from "@framework/permissions/AbstractPermissionManager.js";
-import type { RawPermissionResolvable, SystemPermissionResolvable } from "@framework/permissions/PermissionResolvable.js";
-import { User, type GuildBasedChannel, type Role, GuildMember, PermissionsBitField } from "discord.js";
-import PolicyManagerAVC from "./PolicyManagerAVC.js";
-import { LRUCache } from "lru-cache";
+import AbstractPermissionManager, {
+    type GetPermissionsResult
+} from "@framework/permissions/AbstractPermissionManager.js";
 import Permission from "@framework/permissions/Permission.js";
+import type {
+    RawPermissionResolvable,
+    SystemPermissionResolvable
+} from "@framework/permissions/PermissionResolvable.js";
+import { GuildMember, PermissionsBitField, User, type GuildBasedChannel, type Role } from "discord.js";
+import { LRUCache } from "lru-cache";
+import PolicyManagerAVC from "./PolicyManagerAVC.js";
 
 class SELinuxPermissionManager extends AbstractPermissionManager {
     protected readonly policyManager = new PolicyManagerAVC();
@@ -63,13 +68,12 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         if (discordPermissions === undefined) {
             if (user instanceof User) {
                 discordPermissions = 0n;
-            }
-            else {
+            } else {
                 discordPermissions = await this.computeDiscordPermissions(user);
             }
         }
 
-        if (!(discordPermissions & resolvedPermissions)) {
+        if ((discordPermissions & resolvedPermissions) !== resolvedPermissions) {
             return false;
         }
 
@@ -113,8 +117,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         if (discordPermissions === undefined) {
             if (user instanceof User) {
                 discordPermissions = 0n;
-            }
-            else {
+            } else {
                 discordPermissions = await this.computeDiscordPermissions(user);
             }
         }
@@ -184,10 +187,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         };
     }
 
-    public override async getPermissionsOnRole(
-        member: GuildMember,
-        targetRole: Role
-    ): Promise<GetPermissionsResult> {
+    public override async getPermissionsOnRole(member: GuildMember, targetRole: Role): Promise<GetPermissionsResult> {
         if (await this.canBypass(member)) {
             return {
                 discordPermissions: PermissionsBitField.All,
@@ -247,7 +247,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         permissions: RawPermissionResolvable
     ): Promise<boolean> {
         if (await this.canBypass(member)) {
-            return false;
+            return true;
         }
 
         if (!("guild" in member)) {
@@ -262,7 +262,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         }
 
         const discordPermissions = await this.computeDiscordPermissionsOnTarget(member, targetChannel);
-        return !!(discordPermissions & resolvedPermissions);
+        return (discordPermissions & resolvedPermissions) !== resolvedPermissions;
     }
 
     public override async hasPermissionsOnRole(
@@ -271,7 +271,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         permissions: RawPermissionResolvable
     ): Promise<boolean> {
         if (await this.canBypass(member)) {
-            return false;
+            return true;
         }
 
         if (!("guild" in member)) {
@@ -286,7 +286,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         }
 
         const discordPermissions = await this.computeDiscordPermissionsOnTarget(member, targetRole);
-        return !!(discordPermissions & resolvedPermissions);
+        return (discordPermissions & resolvedPermissions) !== resolvedPermissions;
     }
 
     public override async hasPermissionsOnMember(
@@ -298,7 +298,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         const targetCanBypass = await this.canBypass(targetMember);
 
         if (memberCanBypass && !targetCanBypass) {
-            return false;
+            return true;
         }
 
         if ((memberCanBypass && targetCanBypass) || !("guild" in member) || !("guild" in targetMember)) {
@@ -313,7 +313,7 @@ class SELinuxPermissionManager extends AbstractPermissionManager {
         }
 
         const discordPermissions = await this.computeDiscordPermissionsOnTarget(member, targetMember);
-        return !!(discordPermissions & resolvedPermissions);
+        return (discordPermissions & resolvedPermissions) !== resolvedPermissions;
     }
 }
 

@@ -64,7 +64,6 @@ export const GuildConfigurationSchema = z.object({
                     "A record of reason templates. The key is the name of the template, and the value is the template itself."
                 )
                 .default({}),
-            reason_template_placeholder_wrapper: z.string().default("{{%name%}}"),
             points: z
                 .object({
                     warning: z.number().int().default(1),
