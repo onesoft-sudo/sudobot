@@ -10,13 +10,14 @@ import InvalidStateError from "@framework/errors/InvalidStateError.js";
 import InfractionManagerService from "@main/services/InfractionManagerService.js";
 import { DefaultArgumentErrorMessages } from "@main/utils/DefaultArgumentErrorMessages.js";
 import { DefaultArgumentRules } from "@main/utils/DefaultArgumentRules.js";
-import { CommandInteraction, Message } from "discord.js";
+import { CommandInteraction, Message, PermissionFlagsBits } from "discord.js";
 
 class NoteCommand extends Command {
     public override readonly name = "note";
     public override readonly description = "Saves a note on a user.";
     public override readonly aliases = [];
     public override readonly modes: CommandMode[] = [CommandMode.Guild];
+    public override readonly permissions = [PermissionFlagsBits.ManageMessages];
 
     public override readonly argumentSchema = {
         overloads: [

@@ -13,13 +13,20 @@ import InvalidStateError from "@framework/errors/InvalidStateError.js";
 import InfractionManagerService from "@main/services/InfractionManagerService.js";
 import { DefaultArgumentErrorMessages } from "@main/utils/DefaultArgumentErrorMessages.js";
 import { DefaultArgumentRules } from "@main/utils/DefaultArgumentRules.js";
-import { ChatInputCommandInteraction, CommandInteraction, GuildTextBasedChannel, Message } from "discord.js";
+import {
+    ChatInputCommandInteraction,
+    CommandInteraction,
+    GuildTextBasedChannel,
+    Message,
+    PermissionFlagsBits
+} from "discord.js";
 
 class MuteCommand extends Command {
     public override readonly name = "mute";
     public override readonly description = "Mutes a member.";
     public override readonly aliases = [];
     public override readonly modes: CommandMode[] = [CommandMode.Guild];
+    public override readonly permissions = [PermissionFlagsBits.ModerateMembers];
 
     private readonly optionsSchema = {
         silent: {

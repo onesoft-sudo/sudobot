@@ -1694,11 +1694,14 @@ class InfractionManagerService extends Service {
             }
 
             this.application.database.drizzle
-                .delete(infractions)
+                .delete(muteRecords)
                 .where(
-                    inArray(
-                        infractions.id,
-                        records.map(r => r.id)
+                    and(
+                        inArray(
+                            muteRecords.id,
+                            records.map(r => r.id)
+                        ),
+                        eq(muteRecords.guildId, guild.id)
                     )
                 )
                 .then()
@@ -1714,11 +1717,11 @@ class InfractionManagerService extends Service {
                 await member.roles.remove(role, `${moderator.username} - ${reason}`);
             }
 
-            await this.queueService.bulkCancel(UnmuteQueue, queue => {
+            await this.queueService.bulkCancel(UnmuteQueue, job => {
                 return (
-                    queue.data?.memberId === member.id &&
-                    queue.data?.guildId === guild.id &&
-                    queue.state !== JobState.Executing
+                    job.data?.memberId === member.id &&
+                    job.data?.guildId === guild.id &&
+                    job.state !== JobState.Executing
                 );
             });
         } catch (error) {
