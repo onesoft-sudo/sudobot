@@ -219,7 +219,7 @@ abstract class Command<C extends CommandContextType = CommandContextType> {
     protected abstract execute(
         context: Context,
         args: Record<string, unknown>,
-        options: Record<string, string | readonly string[] | undefined>
+        options: Record<string, string | ReadonlyArray<string | undefined> | undefined>
     ): Awaitable<void>;
 
     /**
@@ -516,17 +516,9 @@ abstract class Command<C extends CommandContextType = CommandContextType> {
             schema = this.cachedArgumentSchema = {
                 ...this.argumentSchema,
                 overloads: this.argumentSchema.overloads.map(overload => {
-                    const options = Object.create(null);
-
-                    if (overload.options) {
-                        for (const [optionName, config] of Object.entries(overload.options)) {
-                            options[optionName] = { ...config, canonicalName: optionName };
-
-                            if (config.short) {
-                                options[config.short] = { ...config, canonicalName: optionName };
-                            }
-                        }
-                    }
+                    const options = overload.options
+                        ? this.argumentParser.createPlainOptionMap(overload.options)
+                        : Object.create(null);
 
                     return {
                         ...overload,
@@ -576,7 +568,6 @@ abstract class Command<C extends CommandContextType = CommandContextType> {
             return;
         }
 
-        /* TODO: Command options */
         await this.execute(context, result?.args || {}, result?.options ?? {});
     }
 }

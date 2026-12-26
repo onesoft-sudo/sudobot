@@ -21,26 +21,25 @@ import type Application from "@framework/app/Application.js";
 import RestArgument from "@framework/arguments/RestArgument.js";
 import type InteractionContext from "@framework/commands/InteractionContext.js";
 import type LegacyContext from "@framework/commands/LegacyContext.js";
-import type { ChatInputCommandInteraction } from "discord.js";
 import ArgumentParseError from "./ArgumentParseError.js";
 import type { ArgumentParserSchema } from "./ArgumentSchema.js";
-import { type ArgumentDefinition, type ArgumentOverload, type ArgumentOverloadExtended } from "./ArgumentSchema.js";
+import { type ArgumentOverload, type ArgumentOverloadExtended } from "./ArgumentSchema.js";
 import { ArgumentErrorType, InvalidArgumentError } from "./InvalidArgumentError.js";
 
 type ParserContext = {
     args: readonly string[];
-    index: number;
     context: LegacyContext | InteractionContext;
     schema: ArgumentParserSchema;
     isInteractive: boolean;
-    abortOptionParsing: boolean;
 };
+
+type OptionRecord = Record<string, string | ReadonlyArray<string | undefined> | undefined>;
 
 type ParseStepResult<T extends object = Record<never, never>> = T & {
     error?: string;
 };
 
-export const OPTION_PRESENT_NO_ARG = `${Math.round(Math.random() * 1000000000)}`;
+export const OPTION_PRESENT_NO_ARG = `OPTION_NO_ARG_SENTINEL_${Math.round(Math.random() * 1000000000)}`;
 
 class ArgumentParser {
     protected readonly application: Application;
@@ -63,10 +62,9 @@ class ArgumentParser {
             args: [],
             context,
             schema,
-            index: 0,
-            isInteractive: true,
-            abortOptionParsing: false
+            isInteractive: true
         };
+
         const errors = [];
         const overload = overloads[schema.defaultIndex ?? 0];
 
@@ -109,10 +107,9 @@ class ArgumentParser {
                 args: context.args,
                 context,
                 schema,
-                index: 0,
-                isInteractive: false,
-                abortOptionParsing: false
+                isInteractive: false
             };
+
             const overload = overloads[i];
 
             try {
@@ -141,234 +138,307 @@ class ArgumentParser {
 
     protected async parseOverload(
         parserContext: ParserContext,
-        overload: ArgumentOverloadExtended
+        overload: Readonly<ArgumentOverloadExtended>
     ): Promise<
         ParseStepResult<{
             args?: Record<string, unknown>;
             options?: Record<string, string | ReadonlyArray<string | undefined> | undefined>;
         }>
     > {
-        const args: Record<string, unknown> = Object.create(null);
-        const options: Record<string, string | ReadonlyArray<string | undefined> | undefined> = Object.create(null);
+        let errorString: string | undefined;
 
-        for (const definition of overload.definitions) {
-            const result = await this.parseDefinition(parserContext, overload, definition, options);
-
-            if (result.error) {
-                parserContext.index = 0;
-                return result;
-            }
-
-            args[definition.name] = result.value;
-            parserContext.index++;
-
-            if (result.break) {
-                break;
-            }
+        enum ParserState {
+            Begin,
+            End,
+            Argument,
+            Option
         }
 
-        return {
-            args,
-            options
+        type ParserOverloadContext = {
+            args: Record<string, unknown>;
+            state: ParserState;
+            options: OptionRecord;
+            index: number;
+            definitionIndex: number;
+            definitionTypeResumeIndex: number;
+            abortOptionParsing: boolean;
         };
-    }
 
-    protected async parseDefinition(
-        parserContext: ParserContext,
-        overload: ArgumentOverloadExtended,
-        definition: ArgumentDefinition,
-        outOptions: Record<string, string | ReadonlyArray<string | undefined> | undefined>
-    ): Promise<ParseStepResult<{ value?: unknown; break?: boolean }>> {
-        let done;
-        let lastError: ArgumentParseError | InvalidArgumentError | string | undefined;
-        const options = outOptions;
+        const overloadContext: ParserOverloadContext = {
+            args: Object.create(null),
+            options: Object.create(null),
+            state: ParserState.Begin,
+            index: 0,
+            definitionIndex: 0,
+            definitionTypeResumeIndex: 0,
+            abortOptionParsing: false
+        };
 
-        outer: do {
-            done = true;
+        parseLoop: for (;;) {
+            switch (overloadContext.state) {
+                case ParserState.End:
+                    break parseLoop;
 
-            const rawValue = parserContext.context.isInteractive()
-                ? parserContext.context.commandMessage.options.get(definition.interactionName ?? definition.name)
-                : parserContext.args[parserContext.index];
+                case ParserState.Begin:
+                    if (overload.definitions.length === 0 || parserContext.isInteractive) {
+                        overloadContext.state = ParserState.Option;
+                    } else {
+                        overloadContext.state = ParserState.Argument;
+                    }
 
-            if (!rawValue) {
-                if (definition.isOptional) {
-                    return { value: null };
-                }
+                    break;
 
-                return {
-                    error:
-                        definition.errorMessages?.[ArgumentErrorType.Required] ??
-                        `Argument '${(parserContext.context.isInteractive() ? definition.interactionName : null) ?? definition.name}' is required`
-                };
-            }
+                case ParserState.Option:
+                    if (overloadContext.abortOptionParsing) {
+                        throw new Error("State switch to OPTION while option parsing is aborted");
+                    }
 
-            const types = Array.isArray(definition.type)
-                ? parserContext.isInteractive
-                    ? [definition.type[definition.defaultIndex ?? 0]]
-                    : definition.type
-                : [definition.type];
+                    if (parserContext.isInteractive) {
+                        if (
+                            overload.options &&
+                            parserContext.context.isInteractive() &&
+                            parserContext.context.commandMessage.isChatInputCommand()
+                        ) {
+                            for (const [canonicalName, optionSchema] of Object.entries(overload.options)) {
+                                const interactionOptionName = canonicalName.replaceAll("-", "_");
 
-            for (let i = 0; i < types.length; i++) {
-                const type = types[i];
+                                if (parserContext.context.commandMessage.options.get(interactionOptionName)) {
+                                    const optionValue =
+                                        optionSchema.argument === "required" || optionSchema.argument === "optional"
+                                            ? parserContext.context.commandMessage.options.getString(
+                                                  interactionOptionName,
+                                                  true
+                                              )
+                                            : parserContext.context.commandMessage.options.getBoolean(
+                                                  interactionOptionName,
+                                                  true
+                                              );
 
-                if (
-                    !parserContext.isInteractive &&
-                    !parserContext.abortOptionParsing &&
-                    parserContext.args[parserContext.index]?.[0] === "-"
-                ) {
-                    while (
-                        !parserContext.isInteractive &&
-                        !parserContext.abortOptionParsing &&
-                        parserContext.args[parserContext.index]?.[0] === "-"
-                    ) {
-                        if (type.prototype instanceof RestArgument) {
-                            parserContext.abortOptionParsing = true;
-                            break;
-                        } else if (parserContext.args[parserContext.index] === "--") {
-                            parserContext.abortOptionParsing = true;
-                            parserContext.index++;
-                            done = false;
-                            continue outer;
-                        } else {
-                            const isLongOption = parserContext.args[parserContext.index][1] === "-";
-                            const equalPosition = isLongOption
-                                ? parserContext.args[parserContext.index].indexOf("=")
-                                : -1;
-                            const optionStrings = isLongOption
-                                ? [parserContext.args[parserContext.index].substring(2)]
-                                : parserContext.args[parserContext.index].substring(1).split("");
+                                    const optionStringValue = !optionValue
+                                        ? undefined
+                                        : optionValue === true
+                                          ? OPTION_PRESENT_NO_ARG
+                                          : optionValue;
 
-                            for (let j = 0; j < optionStrings.length; j++) {
-                                const optionString = optionStrings[j];
-                                const optionName = optionString.substring(
-                                    0,
-                                    equalPosition === -1 ? undefined : equalPosition - 1 - (isLongOption ? 1 : 0)
-                                );
+                                    if (optionStringValue) {
+                                        overloadContext.options[canonicalName] = optionSchema.multiple
+                                            ? [optionStringValue]
+                                            : optionStringValue;
+                                    }
+                                }
+                            }
+                        }
 
-                                const optionSchema = overload.optionsPlainMap?.[optionName];
+                        overloadContext.abortOptionParsing = true;
+                    } else {
+                        if (overloadContext.index >= parserContext.args.length) {
+                            break parseLoop;
+                        }
 
-                                if (!optionSchema) {
-                                    lastError = `Invalid option '${isLongOption ? "--" : "-"}${optionName}'.`;
-                                    parserContext.index++;
-                                    continue outer;
+                        while (parserContext.args?.[overloadContext.index]?.[0] === "-") {
+                            if (parserContext.args[overloadContext.index] === "--") {
+                                overloadContext.index++;
+                                overloadContext.abortOptionParsing = true;
+                                break;
+                            }
+
+                            const arg = parserContext.args[overloadContext.index];
+                            const isLong = arg[1] === "-";
+                            const optionNames = [];
+                            let equalIndex = -1; /* Should only be set if isLong is true. */
+
+                            if (isLong) {
+                                equalIndex = arg.indexOf("=");
+                                optionNames.push(equalIndex === -1 ? arg.slice(2) : arg.slice(2, equalIndex));
+                            } else {
+                                optionNames.push(...arg.slice(1).split(""));
+                            }
+
+                            overloadContext.index++; /* Advance for the current option, to the next argument. */
+
+                            for (const optionName of optionNames) {
+                                if (!overload.options || !(optionName in overload.optionsPlainMap)) {
+                                    errorString = `Invalid option '${isLong ? "--" : "-"}${optionName}'`;
+                                    break parseLoop;
                                 }
 
-                                let optionArgument: string | undefined = undefined;
+                                const optionSchema = overload.optionsPlainMap[optionName];
+                                const { canonicalName } = optionSchema;
+                                let optionValue: string | undefined;
 
-                                if (optionSchema.argument) {
-                                    if (j !== optionStrings.length - 1) {
-                                        lastError = `Option '${isLongOption ? "--" : "-"}${optionName}' cannot accept an argument in condensed form. Please pass it seperately.`;
-                                        parserContext.index++;
-                                        continue outer;
-                                    }
+                                switch (optionSchema.argument) {
+                                    case "required":
+                                        optionValue =
+                                            equalIndex === -1
+                                                ? parserContext.args[overloadContext.index]?.startsWith("-")
+                                                    ? undefined
+                                                    : parserContext.args[overloadContext.index++]
+                                                : arg.slice(equalIndex + 1);
 
-                                    optionArgument =
-                                        equalPosition === -1
-                                            ? optionSchema.argument === "required"
-                                                ? parserContext.args[++parserContext.index]
-                                                : ""
-                                            : parserContext.args[parserContext.index].substring(equalPosition + 1);
-
-                                    if (!optionArgument) {
-                                        if (optionSchema.argument === "required") {
-                                            lastError = `Option '${isLongOption ? "--" : "-"}${optionName}' requires an argument.`;
-                                            parserContext.index++;
-                                            continue outer;
+                                        if (!optionValue) {
+                                            errorString = `Option '${isLong ? "--" : "-"}${optionName}' requires an argument`;
+                                            break parseLoop;
                                         }
 
-                                        optionArgument = "";
-                                    }
-                                } else if (equalPosition !== -1) {
-                                    lastError = `Option '${isLongOption ? "--" : "-"}${optionName}' cannot accept arguments.`;
-                                    parserContext.index++;
-                                    continue outer;
+                                        break;
+
+                                    case "optional":
+                                        optionValue = equalIndex === -1 ? undefined : arg.slice(equalIndex + 1);
+                                        break;
+
+                                    default:
+                                        break;
                                 }
 
-                                if (optionSchema.multiple) {
-                                    if (Array.isArray(options[optionSchema.canonicalName])) {
-                                        (options[optionSchema.canonicalName] as Array<string | undefined>)?.push(
-                                            optionArgument ?? OPTION_PRESENT_NO_ARG
-                                        );
-                                    } else {
-                                        options[optionSchema.canonicalName] = [optionArgument ?? OPTION_PRESENT_NO_ARG];
-                                    }
-                                } else {
-                                    if (optionSchema.canonicalName in options) {
-                                        lastError = `Cannot accept '${isLongOption ? "--" : "-"}${optionName}' multiple times.`;
-                                        parserContext.index++;
-                                        continue outer;
-                                    }
+                                const optionStringValue = optionValue || OPTION_PRESENT_NO_ARG;
 
-                                    options[optionSchema.canonicalName] = optionArgument ?? OPTION_PRESENT_NO_ARG;
+                                if (optionStringValue) {
+                                    if (canonicalName in overloadContext.options) {
+                                        if (optionSchema.multiple) {
+                                            (overloadContext.options[canonicalName] as Array<string>).push(
+                                                optionStringValue
+                                            );
+                                        } else {
+                                            errorString = `Cannot accept option '${isLong ? "--" : "-"}${optionName}' multiple times`;
+                                            break parseLoop;
+                                        }
+                                    } else {
+                                        overloadContext.options[canonicalName] = optionSchema.multiple
+                                            ? [optionStringValue]
+                                            : optionStringValue;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    overloadContext.state = ParserState.Argument;
+                    break;
+
+                case ParserState.Argument:
+                    {
+                        if (overloadContext.definitionIndex >= overload.definitions.length) {
+                            overloadContext.state =
+                                overloadContext.abortOptionParsing || parserContext.isInteractive
+                                    ? ParserState.End
+                                    : ParserState.Option;
+
+                            continue parseLoop;
+                        }
+
+                        const definition = overload.definitions[overloadContext.definitionIndex];
+                        const types = Array.isArray(definition.type) ? definition.type : [definition.type];
+                        const name = definition.name;
+                        let definitionErrorString: string | undefined;
+
+                        if (!parserContext.isInteractive && overloadContext.index >= parserContext.args.length) {
+                            if (definition.isOptional) {
+                                overloadContext.args[name] = null;
+                            } else {
+                                errorString =
+                                    definition.errorMessages?.[ArgumentErrorType.Required] ??
+                                    `Argument '${name}' is required`;
+                            }
+
+                            break parseLoop;
+                        }
+
+                        if (types.length === 0) {
+                            throw new Error(`Argument '${name}' does not have any type defined`);
+                        }
+
+                        const resumeIndex = overloadContext.definitionTypeResumeIndex;
+                        overloadContext.definitionTypeResumeIndex = 0;
+
+                        for (let i = resumeIndex; i < types.length; i++) {
+                            const type = types[i];
+
+                            if (
+                                !parserContext.isInteractive &&
+                                !overloadContext.abortOptionParsing &&
+                                !(type.prototype instanceof RestArgument) &&
+                                parserContext.args[overloadContext.index]?.[0] === "-"
+                            ) {
+                                overloadContext.definitionTypeResumeIndex = i;
+                                overloadContext.state = ParserState.Option;
+                                continue parseLoop;
+                            }
+
+                            if (
+                                parserContext.context.isInteractive() &&
+                                (parserContext.context.commandMessage.options.get(name) ?? null) === null
+                            ) {
+                                if (definition.isOptional) {
+                                    overloadContext.args[name] = null;
+                                } else {
+                                    errorString =
+                                        definition.errorMessages?.[ArgumentErrorType.Required] ??
+                                        `Argument '${name}' is required`;
                                 }
                             }
 
-                            parserContext.index++;
+                            try {
+                                const argument = parserContext.isInteractive
+                                    ? await type.createFromInteraction({
+                                          application: this.application,
+                                          context: parserContext.context as InteractionContext,
+                                          definition,
+                                          name: definition.interactionName ?? definition.name,
+                                          index: overloadContext.index,
+                                          typeIndex: i
+                                      })
+                                    : await type.createFromLegacy({
+                                          application: this.application,
+                                          context: parserContext.context as LegacyContext,
+                                          definition,
+                                          argument: parserContext.args[overloadContext.index],
+                                          index: overloadContext.index,
+                                          typeIndex: i
+                                      });
+
+                                const value = argument.getValue();
+
+                                overloadContext.args[name] = value;
+                                overloadContext.index++;
+                                overloadContext.definitionIndex++;
+                                definitionErrorString = undefined;
+
+                                if (argument.abortAfterParsing) {
+                                    break parseLoop;
+                                }
+                            } catch (error) {
+                                if (error instanceof ArgumentParseError || error instanceof InvalidArgumentError) {
+                                    definitionErrorString =
+                                        error instanceof InvalidArgumentError && error.meta.type !== undefined
+                                            ? (definition.errorMessages?.[error.meta.type] ?? error.message)
+                                            : error.message;
+
+                                    continue;
+                                }
+
+                                throw error;
+                            }
+                        }
+
+                        if (definitionErrorString) {
+                            errorString = definitionErrorString;
+                            break parseLoop;
                         }
                     }
-                } else if (parserContext.isInteractive && !parserContext.abortOptionParsing && overload.options) {
-                    for (const optionName in overload.options) {
-                        const value = overload.options?.[optionName].argument
-                            ? ((parserContext.context.commandMessage as ChatInputCommandInteraction).options.getString(
-                                  optionName
-                              ) ?? undefined)
-                            : ((parserContext.context.commandMessage as ChatInputCommandInteraction).options.getBoolean(
-                                    optionName
-                                ) ?? undefined)
-                              ? OPTION_PRESENT_NO_ARG
-                              : undefined;
 
-                        options[optionName] = value;
-                    }
-                }
-
-                if (parserContext.index >= parserContext.args.length) {
-                    done = false;
-                    continue outer;
-                }
-
-                try {
-                    const argument = parserContext.isInteractive
-                        ? await type.createFromInteraction({
-                              application: this.application,
-                              context: parserContext.context as InteractionContext,
-                              definition,
-                              name: definition.interactionName ?? definition.name,
-                              index: parserContext.index,
-                              typeIndex: i
-                          })
-                        : await type.createFromLegacy({
-                              application: this.application,
-                              context: parserContext.context as LegacyContext,
-                              definition,
-                              argument: parserContext.args[parserContext.index],
-                              index: parserContext.index,
-                              typeIndex: i
-                          });
-
-                    const value = argument.getValue();
-                    return { value, break: argument.abortAfterParsing };
-                } catch (error) {
-                    if (error instanceof ArgumentParseError || error instanceof InvalidArgumentError) {
-                        lastError = error;
-                        continue;
-                    }
-
-                    throw error;
-                }
+                    break;
             }
-        } while (!done);
+        }
+
+        if (errorString) {
+            return {
+                error: errorString
+            };
+        }
 
         return {
-            error:
-                (lastError
-                    ? typeof lastError === "string"
-                        ? lastError
-                        : lastError.message ||
-                          (lastError instanceof InvalidArgumentError && lastError.meta.type !== undefined
-                              ? definition.errorMessages?.[lastError.meta.type]
-                              : "Unknown error")
-                    : null) ?? "Invalid parser state: No types to parse or no value could be computed"
+            args: overloadContext.args,
+            options: overloadContext.options
         };
     }
 
@@ -406,6 +476,20 @@ class ArgumentParser {
         }
 
         return str.trimEnd();
+    }
+
+    public createPlainOptionMap(sourceOptions: NonNullable<Readonly<ArgumentOverload["options"]>>) {
+        const options = Object.create(null);
+
+        for (const [optionName, config] of Object.entries(sourceOptions)) {
+            options[optionName] = { ...config, canonicalName: optionName };
+
+            if (config.short) {
+                options[config.short] = { ...config, canonicalName: optionName };
+            }
+        }
+
+        return options as ArgumentOverloadExtended["optionsPlainMap"];
     }
 }
 
