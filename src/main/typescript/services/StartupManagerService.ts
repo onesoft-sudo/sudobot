@@ -22,6 +22,7 @@ import Service from "@framework/services/Service.js";
 import { emoji } from "@framework/utils/emoji.js";
 import { fetchChannel, fetchMessage } from "@framework/utils/entities.js";
 import { isDiscordAPIError } from "@framework/utils/errors.js";
+import { isInShards } from "@framework/utils/shard.js";
 import { noOperation } from "@framework/utils/utils.js";
 import { ServiceID } from "@main/core/ServiceID.js";
 import { chunkedString, systemPrefix } from "@main/utils/utils.js";
@@ -51,6 +52,16 @@ class StartupManagerService extends Service {
             recursive: true
         });
         this.setupErrorHandlers();
+
+        this.application.ipc.onMessage(data => {
+            if (typeof data === "object" && data && "type" in data && data.type === "control:restart") {
+                if (this.application.shards.join(":") === (data as unknown as { shards: number[] }).shards.join(":")) {
+                    return;
+                }
+
+                process.exit((data as unknown as { code: number }).code);
+            }
+        });
     }
 
     public async onReady() {
@@ -73,7 +84,12 @@ class StartupManagerService extends Service {
                     metadata: unknown;
                 };
 
-                if (!guildId || !channelId || !messageId) {
+                if (
+                    !guildId ||
+                    !channelId ||
+                    !messageId ||
+                    !isInShards(this.application.shards, this.application.totalShardCount, guildId)
+                ) {
                     break respond;
                 }
 
@@ -129,21 +145,23 @@ class StartupManagerService extends Service {
             rm(restartJsonFile).catch(this.application.logger.error);
         }
 
-        const { presence } = this.application.service(ConfigurationManagerService).systemConfig;
+        if (this.application.shards.includes(0)) {
+            const { presence } = this.application.service(ConfigurationManagerService).systemConfig;
 
-        this.application.client.user?.setPresence({
-            activities: [
-                {
-                    name: presence?.name ?? "over the server",
-                    type: ActivityType[presence?.type ?? "Watching"],
-                    url: presence?.url
-                }
-            ],
-            status: presence?.status ?? "dnd"
-        });
+            this.application.client.user?.setPresence({
+                activities: [
+                    {
+                        name: presence?.name ?? "over the server",
+                        type: ActivityType[presence?.type ?? "Watching"],
+                        url: presence?.url
+                    }
+                ],
+                status: presence?.status ?? "dnd"
+            });
+        }
     }
 
-    public requestRestart({ channelId, guildId, message, messageId, waitFor, key, metadata }: RestartOptions = {}) {
+    public requestRestart({ channelId, guildId, message, messageId, waitFor, metadata }: RestartOptions = {}) {
         setTimeout(waitFor)
             .then(async () => {
                 const restartJsonFile = path.join(systemPrefix("tmp"), "restart.json");
@@ -156,7 +174,6 @@ class StartupManagerService extends Service {
                         messageId,
                         message,
                         time: Date.now(),
-                        key,
                         metadata
                     })
                 );
@@ -167,7 +184,14 @@ class StartupManagerService extends Service {
                     this.application.logger.info(`Broadcasted Message: ${message}`);
                 }
 
-                process.exit(this.application.service(ConfigurationManagerService).systemConfig.restart_exit_code);
+                const code = this.application.service(ConfigurationManagerService).systemConfig.restart_exit_code;
+                await this.application.ipc.broadcast({
+                    type: "control:restart",
+                    code,
+                    shards: this.application.shards
+                });
+
+                process.exit(code);
             })
             .catch(this.application.logger.error);
 
@@ -205,15 +229,17 @@ class StartupManagerService extends Service {
             embeds[0].timestamp = new Date().toISOString();
         }
 
-        await client
-            .send({
-                embeds
-            })
-            .catch(this.application.logger.error);
+        for (const embed of embeds) {
+            await client
+                .send({
+                    embeds: [embed]
+                })
+                .catch(this.application.logger.error);
+        }
     }
 
     private errorToString(error: Error): string {
-        return `${error.stack}${"code" in error ? `\nCode: ${error.code}` : ""}${error ? `\nCaused by: ${error.cause instanceof Error ? this.errorToString(error.cause) : `${error.cause}`}` : ""}`;
+        return `${error.stack}${"code" in error ? `\nCode: ${error.code}` : ""}${error.cause ? `\nCaused by: ${error.cause instanceof Error ? this.errorToString(error.cause) : `${JSON.stringify(error.cause, null, 2)}`}` : ""}`;
     }
 
     private setupErrorHandlers() {
@@ -258,7 +284,6 @@ type RestartOptions = {
     channelId?: Snowflake;
     guildId?: Snowflake;
     messageId?: Snowflake;
-    key?: string | null;
 
     /**
      * Metadata to store in the restart.json file.

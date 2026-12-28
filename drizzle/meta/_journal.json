@@ -8,13 +8,6 @@
             "when": 1775568271243,
             "tag": "0000_init",
             "breakpoints": true
-        },
-        {
-            "idx": 1,
-            "version": "7",
-            "when": 1775813825096,
-            "tag": "0001_afk_entries_mute_records",
-            "breakpoints": true
         }
     ]
 }

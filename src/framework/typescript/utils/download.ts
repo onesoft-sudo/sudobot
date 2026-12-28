@@ -48,10 +48,11 @@ export async function downloadFile({ url, path, name, axiosOptions }: DownloadFi
     }
 
     response.data.pipe(writer);
-
     await finished(writer);
 
-    if (!writer.closed) await promisify(writer.close.bind(writer))();
+    if (!writer.closed) {
+        await promisify(writer.close.bind(writer))();
+    }
 
     logger.info("Saved downloaded file to: " + filePath);
 

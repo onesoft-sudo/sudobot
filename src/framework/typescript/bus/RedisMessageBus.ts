@@ -58,10 +58,6 @@ class RedisMessageBus extends MessageBus {
         this.publisher = new Redis(url, redisOptions);
 
         this.subscriber.on("error", error => {
-            if (process.env.NODE_ENV === "production") {
-                throw error;
-            }
-
             if (process.env.NODE_ENV === "test") {
                 return;
             }
@@ -70,10 +66,6 @@ class RedisMessageBus extends MessageBus {
         });
 
         this.publisher.on("error", error => {
-            if (process.env.NODE_ENV === "production") {
-                throw error;
-            }
-
             if (process.env.NODE_ENV === "test") {
                 return;
             }

@@ -19,7 +19,6 @@
 
 import FileSystem from "@framework/polyfills/FileSystem.js";
 import Service from "@framework/services/Service.js";
-import { BUG } from "@framework/utils/devflow.js";
 import { isInShards } from "@framework/utils/shard.js";
 import { isSnowflake } from "@framework/utils/utils.js";
 import { ServiceID } from "@main/core/ServiceID.js";
@@ -121,7 +120,7 @@ class ConfigurationManagerService extends Service {
             const isOwnedByShard = isInShards(this.application.shards, this.application.totalShardCount, id);
 
             if (!isOwnedByShard) {
-                BUG(
+                this.application.logger.warn(
                     "Invalid call: attempt to get config of guild " +
                         id +
                         " from shard: " +
@@ -146,6 +145,11 @@ class ConfigurationManagerService extends Service {
         return GuildConfigurationDefaultValue;
     }
 
+    /**
+     * Set configuration values.
+     *
+     * Note: This function can overwrite invalid configuration files.
+     */
     public async set(
         type: ConfigurationType,
         id: Snowflake,
@@ -159,7 +163,7 @@ class ConfigurationManagerService extends Service {
                 const isOwnedByShard = isInShards(this.application.shards, this.application.totalShardCount, id);
 
                 if (!isOwnedByShard) {
-                    BUG(
+                    this.application.logger.warn(
                         "Invalid call: attempt to get config of guild " +
                             id +
                             " from shard: " +
@@ -215,10 +219,16 @@ class ConfigurationManagerService extends Service {
             if (fileName === "system") {
                 this.logger.info("Writing system configuration to disk");
 
-                await FileSystem.writeFileContents(
-                    ConfigurationManagerService.CONFIG_SYSTEM_FILE,
-                    JSON.stringify(this.systemConfig, null, 4)
-                );
+                try {
+                    await FileSystem.writeFileContents(
+                        ConfigurationManagerService.CONFIG_SYSTEM_FILE,
+                        JSON.stringify(this.systemConfig, null, 4)
+                    );
+                } catch (error) {
+                    this.logger.error("Failed to write configuration: ", fileName);
+                    this.logger.error(error);
+                    continue;
+                }
 
                 continue;
             }
@@ -232,10 +242,16 @@ class ConfigurationManagerService extends Service {
 
             this.logger.info("Writing configuration to disk for: ", fileName);
 
-            await FileSystem.writeFileContents(
-                `${ConfigurationManagerService.CONFIG_BY_ID_DIR}/${fileName}.json`,
-                JSON.stringify(config, null, 4)
-            );
+            try {
+                await FileSystem.writeFileContents(
+                    `${ConfigurationManagerService.CONFIG_BY_ID_DIR}/${fileName.slice(3)}.json`,
+                    JSON.stringify(config, null, 4)
+                );
+            } catch (error) {
+                this.logger.error("Failed to write configuration: ", fileName);
+                this.logger.error(error);
+                continue;
+            }
         }
     }
 

@@ -1,21 +1,11 @@
 import { xor } from "@framework/utils/logic.js";
 import { requireNonNull } from "@framework/utils/utils.js";
 import type Application from "@main/core/Application.js";
-import type ModerationActionService from "@main/services/ModerationActionService.js";
 import { ServiceID } from "@main/core/ServiceID.js";
+import type ModerationActionService from "@main/services/ModerationActionService.js";
 import { assert } from "@main/utils/utils.js";
-import type {
-    ModerationActionType,
-    RuleDefinition,
-    RuleType
-} from "@schemas/all.js";
-import type {
-    APIEmbed,
-    EmbedField,
-    GuildMember,
-    GuildTextBasedChannel,
-    Message
-} from "discord.js";
+import type { ModerationActionType, RuleDefinition, RuleType } from "@schemas/all.js";
+import type { APIEmbed, EmbedField, GuildMember, GuildTextBasedChannel, Message } from "discord.js";
 import { Collection } from "discord.js";
 import MessageRule from "./MessageRule.js";
 import ProfileMessageRule from "./ProfileMessageRule.js";
@@ -24,26 +14,18 @@ import type Rule from "./Rule.js";
 
 class RuleManager {
     protected readonly application: Application;
-    protected readonly rules = new Collection<
-        string,
-        Rule<RuleType, unknown>
-    >();
+    protected readonly rules = new Collection<string, Rule<RuleType, unknown>>();
 
     public constructor(application: Application) {
         this.application = application;
     }
 
-    public register(
-        rule: Rule<RuleType, unknown> | RuleConstructor<RuleType, unknown>
-    ) {
+    public register(rule: Rule<RuleType, unknown> | RuleConstructor<RuleType, unknown>) {
         rule = typeof rule === "function" ? new rule(this.application) : rule;
         this.rules.set(rule.name, rule);
     }
 
-    protected testContextFor(
-        context: RuleTestContext,
-        tests: NonNullable<RuleDefinition["for"]>
-    ) {
+    protected testContextFor(context: RuleTestContext, tests: NonNullable<RuleDefinition["for"]>) {
         if (context.message && tests.channels?.length) {
             if (!tests.channels.includes(context.message.channelId)) {
                 return false;
@@ -67,10 +49,7 @@ class RuleManager {
         return true;
     }
 
-    protected testContextException(
-        context: RuleTestContext,
-        tests: NonNullable<RuleDefinition["exceptions"]>
-    ) {
+    protected testContextException(context: RuleTestContext, tests: NonNullable<RuleDefinition["exceptions"]>) {
         if (context.message && tests.channels?.length) {
             if (tests.channels.includes(context.message.channelId)) {
                 return true;
@@ -111,24 +90,16 @@ class RuleManager {
 
             if (actions.length) {
                 await this.application
-                    .service<ModerationActionService>(
-                        ServiceID.MODERATION_ACTION
-                    )
+                    .service<ModerationActionService>(ServiceID.MODERATION_ACTION)
                     .takeActions(
                         guild,
-                        requireNonNull(
-                            context.message?.member ??
-                                context.message?.author ??
-                                context.member
-                        ),
+                        requireNonNull(context.message?.member ?? context.message?.author ?? context.member),
                         actions,
                         {
                             channel:
-                                !context.message?.channel?.isTextBased() ||
-                                context.message?.channel?.isDMBased()
+                                !context.message?.channel?.isTextBased() || context.message?.channel?.isDMBased()
                                     ? undefined
-                                    : (context.message
-                                          ?.channel as GuildTextBasedChannel),
+                                    : (context.message?.channel as GuildTextBasedChannel),
                             message: context.message
                         }
                     );
@@ -139,8 +110,7 @@ class RuleManager {
 
         const reason =
             actions.reduce(
-                (acc, action) =>
-                    `${acc}${"reason" in action && action.reason ? action.reason + "\n" : ""}`,
+                (acc, action) => `${acc}${"reason" in action && action.reason ? action.reason + "\n" : ""}`,
                 ""
             ) || undefined;
 
@@ -152,14 +122,10 @@ class RuleManager {
     }
 
     public async test(context: RuleTestContext): Promise<RuleTestResult> {
-        assert(
-            xor(!!context.message, !!context.member),
-            "No operand to test or multiple operands"
-        );
+        assert(xor(!!context.message, !!context.member), "No operand to test or multiple operands");
 
         const bypassedRules = new Set<string>();
         let i = 0;
-        let result = true;
 
         const failedRules = [];
         const data: Record<number, unknown> = {};
@@ -183,13 +149,8 @@ class RuleManager {
                 continue;
             }
 
-            if (
-                def.exceptions &&
-                this.testContextException(context, def.exceptions)
-            ) {
-                this.application.logger.debug(
-                    `Rule #${index} exception triggered`
-                );
+            if (def.exceptions && this.testContextException(context, def.exceptions)) {
+                this.application.logger.debug(`Rule #${index} exception triggered`);
                 continue;
             }
 
@@ -197,7 +158,7 @@ class RuleManager {
                 continue;
             }
 
-            result = false;
+            let result: boolean;
 
             const ruleContext = {
                 definition: def,
@@ -224,7 +185,7 @@ class RuleManager {
                 }
             } catch (error) {
                 this.application.logger.error(error);
-                result = false;
+                continue;
             }
 
             if (def.mode === "invert") {
@@ -239,15 +200,15 @@ class RuleManager {
 
             if (!result) {
                 failedRules.push(def);
-            }
 
-            if (def.bail && !result) {
-                break;
+                if (def.bail) {
+                    break;
+                }
             }
         }
 
         return {
-            passed: result,
+            passed: failedRules.length === 0,
             failedRuleDefs: failedRules,
             data,
             fields,
@@ -256,9 +217,7 @@ class RuleManager {
     }
 }
 
-export type RuleConstructor<T extends RuleType, O> = new (
-    application: Application
-) => Rule<T, O>;
+export type RuleConstructor<T extends RuleType, O> = new (application: Application) => Rule<T, O>;
 export type RuleTestContext = {
     message?: Message<boolean>;
     member?: GuildMember;

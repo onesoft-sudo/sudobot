@@ -44,7 +44,9 @@ class TwoFactorAuthenticator {
     }
 
     public async fetchCredentials(encryptedData: Buffer, url: string, key: string) {
-        if (!url.startsWith("https://") && !url.startsWith("http://localhost:")) {
+        const urlObject = new URL(url);
+
+        if (urlObject.protocol !== "https" && urlObject.hostname !== "localhost") {
             throw new Error(`${url} is not secure (HTTPS)`);
         }
 

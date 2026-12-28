@@ -32,7 +32,7 @@ import {
 } from "discord.js";
 import { v4 as uuidv4 } from "uuid";
 
-abstract class Wizard {
+abstract class Wizard implements Disposable {
     private readonly manager: WizardManager;
     private readonly context: Context;
     private message: Message | null = null;
@@ -78,8 +78,7 @@ abstract class Wizard {
             this.message = await this.context.reply(options);
             this.manager.register(this.id, this);
             this.timeout = setTimeout(() => this.dispose(), this.inactivityTimeout);
-        }
-        else {
+        } else {
             await this.message.edit(options as MessageEditOptions);
         }
     }
@@ -107,6 +106,10 @@ abstract class Wizard {
     }
 
     public async dispatch(interaction: ButtonInteraction, customId: string) {
+        if (interaction.user.id !== this.context.userId) {
+            return;
+        }
+
         const handler = this.handlers[customId];
 
         if (this.timeout) {
@@ -137,6 +140,10 @@ abstract class Wizard {
 
     public dispose() {
         this.manager.dispose(this.id);
+    }
+
+    public [Symbol.dispose]() {
+        this.dispose();
     }
 }
 

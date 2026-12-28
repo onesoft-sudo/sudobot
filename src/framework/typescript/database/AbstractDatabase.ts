@@ -49,6 +49,10 @@ abstract class AbstractDatabase<const T extends Record<string, unknown>> {
             connectionString: this.options.url
         });
 
+        pool.on("error", error => {
+            this.application.logger.error(error);
+        });
+
         const client = drizzle<T>(pool, {
             schema: this.createSchema(),
             logger: new QueryLogger()

@@ -28,7 +28,7 @@ start() {
             return 1
         fi
 
-        if kill -0 "$PID" >/dev/null 2>&1; then
+        if su sudobot -c 'kill -0 "'$PID'" >/dev/null' 2>&1; then
             return 1
         fi
     fi
@@ -58,7 +58,7 @@ stop() {
     rm -f "/run/user/$(id -u sudobot)/sudobot.sock"
 
     if kill -0 "$PID" >/dev/null 2>&1; then
-        kill -TERM "$PID"
+        su sudobot -c 'kill -TERM "'$PID'"'
         rm -f "$PID_FILE"
     else
         rm -f "$PID_FILE"
@@ -73,16 +73,18 @@ case "$1" in
         echo " * Starting sudobot"
 
         if ! start; then
+            code=$?
             printf " $COLOR_RED*$COLOR_RESET sudobot is already running or could not be started.\n"
-            exit $?
+            exit $code
         fi
         ;;
     stop)
         echo " * Stopping sudobot"
 
         if ! stop; then
+            code=$?
             printf " $COLOR_RED*$COLOR_RESET sudobot is not running or could not be stopped.\n"
-            exit $?
+            exit $code
         fi
         ;;
     restart)
@@ -90,8 +92,9 @@ case "$1" in
         stop
 
         if ! start; then
+            code=$?
             printf " $COLOR_RED*$COLOR_RESET sudobot could not be restarted.\n"
-            exit $?
+            exit $code
         fi
         ;;
     status)

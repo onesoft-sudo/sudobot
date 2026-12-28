@@ -17,21 +17,23 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-export function TestCase(target: object, key: PropertyKey): void;
-export function TestCase(name: string): (target: object, key: PropertyKey) => void;
+import type { TestOptions } from "vitest";
 
-export function TestCase(target: object | string, key?: PropertyKey) {
-    if (typeof target === "string") {
+export function TestCase(target: object, key: PropertyKey): void;
+export function TestCase(name?: string, options?: TestOptions): (target: object, key: PropertyKey) => void;
+
+export function TestCase(target?: object | string, keyOrOptions?: PropertyKey | TestOptions) {
+    if (typeof target === "string" || target === undefined) {
         const name = target;
         return (target: object, key: PropertyKey) => {
             const metadata = Reflect.getMetadata("test:cases", target) || new Map();
-            metadata.set(key, { name });
+            metadata.set(key, { ...(typeof keyOrOptions === "object" && keyOrOptions ? keyOrOptions : {}), name });
             Reflect.defineMetadata("test:cases", metadata, target);
         };
     }
 
     const metadata = Reflect.getMetadata("test:cases", target) || new Map();
-    metadata.set(key, {});
+    metadata.set(keyOrOptions, {});
     Reflect.defineMetadata("test:cases", metadata, target);
 }
 

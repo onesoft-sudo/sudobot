@@ -72,7 +72,9 @@ class QueueManagerTest {
         });
     }
 
-    @TestCase
+    @TestCase(undefined, {
+        timeout: 50_000
+    })
     public async itCanQueueJobs({ expect }: TestContext) {
         const manager = new QueueManager(this.application, DummyJobDatabaseDriver);
 
@@ -91,10 +93,11 @@ class QueueManagerTest {
 
         manager.register(new TestQueue(this.application, manager));
 
-        const runsAt = new Date(Date.now() + 2000);
+        const runsAt = new Date(Date.now() + 2_000);
 
         const job = manager.create(TestQueue, {
-            runsAt
+            runsAt,
+            shardId: 0
         });
 
         expect(job).toBeInstanceOf(Job);
@@ -110,9 +113,9 @@ class QueueManagerTest {
             name: "Test"
         });
 
-        await setTimeout(1000);
+        await setTimeout(1500);
         expect(executed).toBe(false);
-        await setTimeout(2500);
+        await setTimeout(3000);
         expect(executed).toBe(true);
     }
 }

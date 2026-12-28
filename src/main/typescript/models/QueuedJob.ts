@@ -17,14 +17,7 @@
  * along with SudoBot. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import {
-    boolean,
-    json,
-    pgTable,
-    serial,
-    timestamp,
-    varchar
-} from "drizzle-orm/pg-core";
+import { boolean, integer, json, pgTable, serial, timestamp, varchar } from "drizzle-orm/pg-core";
 
 export const queuedJobs = pgTable("queued_jobs", {
     id: serial("id").primaryKey(),
@@ -32,12 +25,11 @@ export const queuedJobs = pgTable("queued_jobs", {
     guildId: varchar("guild_id"),
     channelId: varchar("channel_id"),
     messageId: varchar("message_id"),
+    shardId: integer("shard_id").notNull(),
     name: varchar("name").notNull(),
     repeat: boolean("repeat").default(false),
     data: json("data"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-        .notNull()
-        .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
         .notNull()
         .defaultNow()

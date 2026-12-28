@@ -21,10 +21,15 @@ class ShardProcessManager {
         await this.loadEnvironmentData();
 
         Application.setupGlobals();
-        Resource.registerResourcePaths(path.resolve(import.meta.dirname, "../resources"));
+        Resource.registerResourcePaths(path.resolve(import.meta.dirname, "../../resources"));
 
-        const rootDirectoryPath = path.resolve(import.meta.dirname);
-        const projectRootDirectoryPath = path.resolve(import.meta.dirname, "../../..");
+        const rootDirectoryPath = path.resolve(import.meta.dirname, "../../..");
+
+        const projectRootDirectoryPath = path.resolve(
+            import.meta.dirname,
+            import.meta.filename.endsWith(".js") ? ".." : "",
+            "../../../.."
+        );
 
         const sharding: ApplicationShardingOptions | undefined =
             shards.size === 0
@@ -45,7 +50,7 @@ class ShardProcessManager {
     }
 
     private async loadEnvironmentData() {
-        if (!process.send) {
+        if (!process.send || globalThis.optionValues.shard !== undefined) {
             return;
         }
 

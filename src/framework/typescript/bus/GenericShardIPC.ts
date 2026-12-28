@@ -52,6 +52,12 @@ class GenericShardIPC extends ShardIPC {
             await promise;
         }
     }
+
+    public override onMessage(callback: (data: unknown) => void) {
+        for (const shardId of this.application.shards) {
+            this.application.bus.on(this.getChannelName(shardId), callback);
+        }
+    }
 }
 
 export default GenericShardIPC;

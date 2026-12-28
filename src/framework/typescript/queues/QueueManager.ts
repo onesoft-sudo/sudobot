@@ -24,6 +24,7 @@ import type JobDatabaseDriver from "@framework/queues/JobDatabaseDriver.js";
 import JobState from "@framework/queues/JobState.js";
 import { Collection } from "discord.js";
 
+/* BUG: Non-owning shards can cancel queues without clearing timeout of the other shard. */
 class QueueManager {
     protected readonly queueHandlers = new Collection<
         // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
@@ -37,10 +38,7 @@ class QueueManager {
 
     public constructor(
         application: Application,
-        driver: new (
-            application: Application,
-            manager: QueueManager
-        ) => JobDatabaseDriver
+        driver: new (application: Application, manager: QueueManager) => JobDatabaseDriver
     ) {
         this.application = application;
         this.driver = new driver(application, this);
@@ -59,11 +57,7 @@ class QueueManager {
         return this.scheduledJobs.get(id);
     }
 
-    public async executeJob<T extends object>(
-        job: Job<T>,
-        handlerId: string,
-        data: T | null
-    ) {
+    public async executeJob<T extends object>(job: Job<T>, handlerId: string, data: T | null) {
         const handler = this.queueHandlers.get(handlerId);
 
         if (!handler) {
@@ -72,39 +66,23 @@ class QueueManager {
 
         try {
             return await handler.execute(data);
-        }
-        catch (error) {
-            this.application.logger.error(
-                `Uncaught error thrown from queued job #${job.id} (${handler.name})`,
-                error
-            );
+        } catch (error) {
+            this.application.logger.error(`Uncaught error thrown from queued job #${job.id} (${handler.name})`, error);
 
             return JobState.Failure;
         }
     }
 
-    public create<
-        Q extends new (
-            application: Application,
-            manager: QueueManager
-        ) => AbstractQueuedJob<object>
-    >(
+    public create<Q extends new (application: Application, manager: QueueManager) => AbstractQueuedJob<object>>(
         handler: Q,
         options: QueueCreateOptions
     ): Job<QueueDataType<InstanceType<Q>>>;
 
-    public create<T extends object = object>(
-        handlerId: string,
-        options: QueueCreateOptions
-    ): Job<T>;
+    public create<T extends object = object>(handlerId: string, options: QueueCreateOptions): Job<T>;
 
     public create(
         handlerResolvable:
-            | (new (
-                  application: Application,
-                  manager: QueueManager
-              ) => AbstractQueuedJob<object>)
-            | string,
+            (new (application: Application, manager: QueueManager) => AbstractQueuedJob<object>) | string,
         options: QueueCreateOptions
     ) {
         const handler = this.queueHandlers.get(handlerResolvable);
@@ -121,6 +99,7 @@ class QueueManager {
             options.createdAt ?? new Date(),
             options.runsAt,
             handler.name,
+            this.application.shards[0],
             options.guildId ?? null,
             options.userId ?? null,
             options.channelId ?? null,
@@ -130,12 +109,7 @@ class QueueManager {
     }
 
     public async bulkCancel<T extends object>(
-        handlerResolvable:
-            | (new (
-                  application: Application,
-                  manager: QueueManager
-              ) => AbstractQueuedJob<T>)
-            | string,
+        handlerResolvable: (new (application: Application, manager: QueueManager) => AbstractQueuedJob<T>) | string,
         filter: (job: Job<T>) => boolean
     ) {
         const handler = this.queueHandlers.get(handlerResolvable);
@@ -151,8 +125,7 @@ class QueueManager {
             if (job.handlerId === handler.name && filter(job as Job<T>)) {
                 try {
                     await job.cancel();
-                } 
-                catch (error) {
+                } catch (error) {
                     this.application.logger.debug(error);
                     continue;
                 }
@@ -165,14 +138,12 @@ class QueueManager {
     }
 }
 
-export type QueueDataType<Q extends AbstractQueuedJob<object>> = Exclude<
-    Parameters<Q["execute"]>[0],
-    null
->;
+export type QueueDataType<Q extends AbstractQueuedJob<object>> = Exclude<Parameters<Q["execute"]>[0], null>;
 
 export type QueueCreateOptions = {
     id?: number;
     runsAt: Date | number;
+    shardId: number;
     repeat?: boolean;
     guildId?: string;
     userId?: string;

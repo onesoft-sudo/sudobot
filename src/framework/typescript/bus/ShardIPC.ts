@@ -9,6 +9,7 @@ abstract class ShardIPC extends HasApplication {
     public abstract unsubscribe(): Promise<void>;
     public abstract publishTo(shardIds: number | number[], data: unknown): Promise<void>;
     public abstract broadcast(data: unknown): Promise<void>;
+    public abstract onMessage(callback: (data: unknown) => void): void;
 }
 
 export default ShardIPC;

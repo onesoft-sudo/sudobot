@@ -69,17 +69,17 @@ class MassUnbanQueue extends AbstractQueuedJob<MassUnbanQueuePayload> {
                 .insert(infractions)
                 .values(infractionCreatePayloads)
                 .catch(console.error);
-        }
 
-        this.application
-            .service(AuditLoggingService)
-            .emitLogEvent(guildId, LogEventType.MemberMassUnban, {
-                guild,
-                moderator: this.application.client.user!,
-                reason,
-                users: userIds
-            })
-            .catch(this.application.logger.error);
+            this.application
+                .service(AuditLoggingService)
+                .emitLogEvent(guildId, LogEventType.MemberMassUnban, {
+                    guild,
+                    moderator: this.application.client.user!,
+                    reason,
+                    users: userIds
+                })
+                .catch(this.application.logger.error);
+        }
 
         return JobState.Success;
     }

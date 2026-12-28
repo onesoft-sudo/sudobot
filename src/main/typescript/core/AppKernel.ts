@@ -93,9 +93,10 @@ class AppKernel extends Kernel {
                 GatewayIntentBits.GuildMembers,
                 GatewayIntentBits.GuildMessages,
                 GatewayIntentBits.MessageContent,
-                GatewayIntentBits.DirectMessages
+                GatewayIntentBits.DirectMessages,
+                GatewayIntentBits.GuildInvites
             ],
-            partials: [Partials.Channel]
+            partials: [Partials.Channel, Partials.Message]
         };
 
         if (this.shardingOptions) {

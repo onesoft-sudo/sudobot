@@ -32,17 +32,18 @@ function usage() {
     console.info(`  ${argv0} [OPTION]...`);
     console.info();
     console.info("Options:");
-    console.info("  -h, --help                Show this help and exit.");
-    console.info("  -v, --version             Show version information.");
-    console.info("  -s, --shard=ID            Set shard ID for this process.");
-    console.info("                            Can be passed multiple times with");
-    console.info("                            different values.");
-    console.info("  -S, --shardcount=<COUNT>  Set total shard count. Required to be used");
-    console.info("                            When the --shard option is used.");
-    console.info("  -M, --master              Become the master process, and spawn shards");
-    console.info("                            as needed.");
-    console.info("  -U, --update=[MODE]       Update application commands. MODE can be");
-    console.info("                            either 'local' or 'global'.");
+    console.info("  -h, --help                    Show this help and exit.");
+    console.info("  -v, --version                 Show version information.");
+    console.info("  -s, --shard=<ID|ID1,ID2,...>  Set shard ID for this process.");
+    console.info("                                Multiple values can be passed with");
+    console.info("                                comma as separator.");
+    console.info("  -S, --shardcount=<COUNT>      Set total shard count. Required to be used");
+    console.info("                                When the --shard option is used.");
+    console.info("  -M, --master                  Become the master process, and spawn shards");
+    console.info("                                as needed.");
+    console.info("  -U, --update=[MODE]           Update application commands. MODE can be");
+    console.info("                                either 'local' or 'global'.");
+    console.info("      --key=<KEY>               Two-factor-authentication key.");
 }
 
 function showVersion() {
@@ -51,10 +52,10 @@ function showVersion() {
     console.info("License AGPLv3.0+: This is free software. There is no warranty.");
 }
 
-type OptionValues = typeof values;
-
 declare global {
+    type OptionValues = typeof values;
     var optionValues: OptionValues;
+    var positionalArgs: string[];
 }
 
 const parseArgsOptions = {
@@ -85,15 +86,20 @@ const parseArgsOptions = {
         master: {
             short: "M",
             type: "boolean"
+        },
+        key: {
+            type: "string"
         }
     }
 } satisfies ParseArgsConfig;
 
 let values: ReturnType<typeof parseArgs<typeof parseArgsOptions>>["values"];
+let positionals: ReturnType<typeof parseArgs<typeof parseArgsOptions>>["positionals"];
 
 try {
     const result = parseArgs(parseArgsOptions);
     values = result.values;
+    positionals = result.positionals;
 } catch (error) {
     if (error instanceof TypeError && "code" in error) {
         switch (error.code) {
@@ -122,6 +128,7 @@ try {
 }
 
 globalThis.optionValues = values;
+globalThis.positionalArgs = positionals;
 
 async function main() {
     if (isDevelopmentMode()) {
@@ -147,7 +154,7 @@ async function main() {
         }
 
         for (const shard of values.shard.split(/,+/)) {
-            if (!shard || Number.isNaN(+shard)) {
+            if (!shard || Number.isNaN(+shard) || +shard < 0) {
                 console.error(`${argv0}: Invalid shard ID: ${shard}`);
                 process.exit(1);
             }
@@ -183,7 +190,7 @@ async function main() {
     }
 
     if (values.master) {
-        const masterProcessManager = new MasterProcessManager(process.argv);
+        const masterProcessManager = new MasterProcessManager();
         await masterProcessManager.start(shardCount);
     } else {
         const shardProcessManager = new ShardProcessManager();

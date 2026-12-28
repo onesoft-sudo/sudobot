@@ -25,8 +25,8 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-if [ ! -f /app/.migration_status ] || [ -z \"$(cat /app/.migration_status)\" ]; then
-    node scripts/migrate.js
+if [ ! -f /app/.migration_status ] || [ -z "$(cat /app/.migration_status)" ]; then
+    node /app/scripts/migrate.js
 fi
 
 npm start -- "$@"

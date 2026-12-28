@@ -27,7 +27,8 @@ import type {
     Message,
     MessageCreateOptions,
     MessageEditOptions,
-    MessagePayload
+    MessagePayload,
+    Snowflake
 } from "discord.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Events } from "discord.js";
 
@@ -54,7 +55,7 @@ type State = {
 };
 type InteractionCreateListener = (interaction: Interaction) => Awaitable<void>;
 
-class Pagination<T> {
+class Pagination<T> implements AsyncDisposable {
     private static readonly DEFAULT_STATE: State = { page: 1 };
     public static readonly DEFAULT_TIMEOUT = 180_000;
 
@@ -69,11 +70,16 @@ class Pagination<T> {
     private _timeout?: ReturnType<typeof setTimeout>;
     private _initialMessage?: Message;
     private _destroyed = false;
+    private _userId: Snowflake | null = null;
     private _interactionCreateCustomListener?: InteractionCreateListener;
 
     private _actionRowBuilder: ActionRowBuilderCallback = row => [row];
     private _onInteractionHandler = (async (interaction: Interaction) => {
-        if (!("customId" in interaction) || !interaction.customId.startsWith(this.customId)) {
+        if (
+            !("customId" in interaction) ||
+            !interaction.customId.startsWith(this.customId) ||
+            (this._userId && this._userId !== interaction.user.id)
+        ) {
             return;
         }
 
@@ -91,19 +97,15 @@ class Pagination<T> {
             if (this._state.page > 1) {
                 this._state.page--;
             }
-        }
-        else if (action === "next") {
-            if (this._state.page < (await this.getCount())) {
+        } else if (action === "next") {
+            if (this._state.page < (await this.calculateMaxPages())) {
                 this._state.page++;
             }
-        }
-        else if (action === "first") {
+        } else if (action === "first") {
             this._state.page = 1;
-        }
-        else if (action === "last") {
+        } else if (action === "last") {
             this._state.page = await this.calculateMaxPages();
-        }
-        else {
+        } else {
             return;
         }
 
@@ -128,8 +130,7 @@ class Pagination<T> {
 
         if (interaction.deferred) {
             await interaction.message.edit(messageOptions as MessagePayload);
-        }
-        else {
+        } else {
             await interaction.update(messageOptions as InteractionUpdateOptions);
         }
     }
@@ -192,6 +193,11 @@ class Pagination<T> {
 
     public setLimit(limit: number): Pagination<T> {
         this._limit = limit;
+        return this;
+    }
+
+    public setUserId(userId: Snowflake): Pagination<T> {
+        this._userId = userId;
         return this;
     }
 
@@ -278,6 +284,10 @@ class Pagination<T> {
             const options = await this.getMessageOptions();
             await this._initialMessage?.edit(options as MessageEditOptions);
         }
+    }
+
+    public async [Symbol.asyncDispose]() {
+        await this.destroy();
     }
 
     private _destroy() {

@@ -21,7 +21,7 @@ import { Inject } from "@framework/container/Inject.js";
 import EventListener from "@framework/events/EventListener.js";
 import { Events } from "@framework/types/ClientEvents.js";
 import CommandManagerService from "@main/services/CommandManagerService.js";
-import { Awaitable, Interaction } from "discord.js";
+import { Interaction } from "discord.js";
 
 class InteractionCreateEventListener extends EventListener<Events.InteractionCreate> {
     public override readonly type = Events.InteractionCreate;
@@ -29,12 +29,12 @@ class InteractionCreateEventListener extends EventListener<Events.InteractionCre
     @Inject()
     private readonly commandManagerService!: CommandManagerService;
 
-    public override onEvent(interaction: Interaction): Awaitable<void> {
+    public override async onEvent(interaction: Interaction): Promise<void> {
         if (!interaction.isChatInputCommand() && !interaction.isContextMenuCommand()) {
             return;
         }
 
-        this.commandManagerService.run(interaction).catch(this.application.logger.error);
+        await this.commandManagerService.onCommandInteractionCreate(interaction);
     }
 }
 

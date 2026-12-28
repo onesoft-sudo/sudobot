@@ -27,6 +27,7 @@ class Job<T extends object> {
     public readonly runsAt: Date;
     public readonly handlerId: string;
     public readonly manager: QueueManager;
+    public readonly shardId: number;
     public readonly guildId: string | null = null;
     public readonly userId: string | null = null;
     public readonly channelId: string | null = null;
@@ -44,6 +45,7 @@ class Job<T extends object> {
         createdAt: Date,
         runsAt: Date | number,
         handlerId: string,
+        shardId: number,
         guildId: string | null,
         userId: string | null,
         channelId: string | null,
@@ -56,6 +58,7 @@ class Job<T extends object> {
         this.createdAt = createdAt;
         this.runsAt = typeof runsAt === "number" ? new Date(Date.now() + runsAt) : runsAt;
         this.handlerId = handlerId;
+        this.shardId = shardId;
         this.guildId = guildId;
         this.userId = userId;
         this.channelId = channelId;
@@ -75,28 +78,29 @@ class Job<T extends object> {
         return this._data;
     }
 
-    public async schedule(data: T | null = null) {
+    public async schedule(data: T | null = null, id: number | null = null) {
         if (this._timeout) {
             return false;
         }
 
         this._data = data;
-        const { id } = await this.manager.driver.create(this);
+        id ??= (await this.manager.driver.create(this)).id;
         this._id = id;
 
-        const remaining = this.runsAt.getTime() - Date.now();
         const callback = async () => {
             this._timeout = null;
             this._state = JobState.Executing;
             this._state = await this.manager.executeJob<T>(this, this.handlerId, this.data);
 
             await this.manager.driver.remove(this);
+            this.manager.scheduledJobs.delete(id);
 
             if (this.repeat) {
                 setImmediate(async () => {
                     await this.manager
                         .create<object>(this.handlerId, {
-                            runsAt: new Date(this.runsAt.getTime() - this.createdAt.getTime()),
+                            runsAt: new Date(Date.now() + this.runsAt.getTime() - this.createdAt.getTime()),
+                            shardId: this.shardId,
                             channelId: this.channelId ?? undefined,
                             guildId: this.guildId ?? undefined,
                             messageId: this.messageId ?? undefined,
@@ -108,8 +112,8 @@ class Job<T extends object> {
             }
         };
 
-        this._timeout = setLongTimeout(callback, Math.max(remaining, 1));
-        this.manager.scheduledJobs.set(this.id, this);
+        this._timeout = setLongTimeout(callback, this.runsAt);
+        this.manager.scheduledJobs.set(id, this);
         return true;
     }
 

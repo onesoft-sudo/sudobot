@@ -18,25 +18,29 @@
  */
 
 import { sql } from "drizzle-orm";
-import { integer, pgTable, serial, timestamp, varchar } from "drizzle-orm/pg-core";
+import { integer, pgTable, serial, timestamp, unique, varchar } from "drizzle-orm/pg-core";
 
-export const afkEntries = pgTable("afk_entries", {
-    id: serial("id").primaryKey(),
-    reason: varchar("reason"),
-    userId: varchar("user_id").notNull(),
-    guildId: varchar("guild_id").notNull(),
-    mentions: varchar("mentions")
-        .notNull()
-        .array()
-        .notNull()
-        .default(sql`'{}'`),
-    mentionCount: integer("mention_count").notNull().default(0),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-        .notNull()
-        .defaultNow()
-        .$onUpdate(() => new Date())
-});
+export const afkEntries = pgTable(
+    "afk_entries",
+    {
+        id: serial("id").primaryKey(),
+        reason: varchar("reason"),
+        userId: varchar("user_id").notNull(),
+        guildId: varchar("guild_id").notNull(),
+        mentions: varchar("mentions")
+            .notNull()
+            .array()
+            .notNull()
+            .default(sql`'{}'`),
+        mentionCount: integer("mention_count").notNull().default(0),
+        createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+        updatedAt: timestamp("updated_at", { withTimezone: true })
+            .notNull()
+            .defaultNow()
+            .$onUpdate(() => new Date())
+    },
+    table => [unique().on(table.userId, table.guildId).nullsNotDistinct()]
+);
 
 export type AFKEntry = typeof afkEntries.$inferSelect;
 export type AFKEntryCreatePayload = typeof afkEntries.$inferInsert;

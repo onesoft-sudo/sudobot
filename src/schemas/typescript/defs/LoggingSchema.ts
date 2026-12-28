@@ -74,7 +74,6 @@ const LogConfigOverride = z
 
 const LoggingExclusionSchema = z.object({
     type: z.enum(["user", "channel", "category_channel"]),
-    mode: z.enum(["exclude", "include"]).default("exclude"),
     snowflakes: z.array(SnowflakeSchema),
     events: z.array(LogEventSchema).optional()
 });

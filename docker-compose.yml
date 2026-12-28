@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: root
       POSTGRES_DB: sudobot
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
 
   sudobot:
     build: .
@@ -22,11 +22,11 @@ services:
       - ./.env.docker:/app/.env
     depends_on:
       - postgres
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:4000"]
+    #   interval: 60s
+    #   timeout: 10s
+    #   retries: 3
 
 volumes:
   pgdata:

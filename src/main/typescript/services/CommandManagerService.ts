@@ -37,6 +37,7 @@ import {
     Collection,
     ContextMenuCommandInteraction,
     Message,
+    PartialMessage,
     time
 } from "discord.js";
 import ConfigurationManagerService, { ConfigurationType } from "./ConfigurationManagerService.js";
@@ -200,6 +201,49 @@ class CommandManagerService extends Service implements HasEventListeners {
             } catch (error) {
                 this.logger.error(error);
             }
+        }
+    }
+
+    public async onMessageCreate(message: Message<boolean>): Promise<void> {
+        try {
+            await this.runFromMessage(message);
+        } catch (error) {
+            this.application.logger.error(error);
+        }
+    }
+
+    public async onMessageUpdate(
+        _oldMessage: Message<boolean> | PartialMessage<boolean>,
+        newMessage: Message<boolean> | PartialMessage<boolean>
+    ): Promise<void> {
+        if (newMessage.partial) {
+            /* Ignore partial messages, their edits does not need to re-trigger commands. */
+            return;
+        }
+
+        const config = await this.configurationManagerService.get(
+            newMessage.inGuild() ? ConfigurationType.Guild : ConfigurationType.DirectMessage,
+            newMessage.guildId || newMessage.channelId
+        );
+
+        if (!config?.commands?.rerun_on_message_edit) {
+            return;
+        }
+
+        try {
+            await this.runFromMessage(newMessage);
+        } catch (error) {
+            this.application.logger.error(error);
+        }
+    }
+
+    public async onCommandInteractionCreate(
+        interaction: ChatInputCommandInteraction | ContextMenuCommandInteraction
+    ): Promise<void> {
+        try {
+            await this.runFromInteraction(interaction);
+        } catch (error) {
+            this.application.logger.error(error);
         }
     }
 }

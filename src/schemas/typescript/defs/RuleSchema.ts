@@ -149,8 +149,8 @@ export const NSFWFilter = z
 export const WordFilter = z.object({
     ...Common,
     type: z.literal("word_filter"),
-    tokens: z.array(z.string()).default([]),
-    words: z.array(z.string()).default([]),
+    tokens: z.array(z.string().toLowerCase()).default([]),
+    words: z.array(z.string().toLowerCase()).default([]),
     normalize: z.boolean().default(true)
 });
 

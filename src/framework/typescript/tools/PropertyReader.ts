@@ -28,9 +28,9 @@ class PropertyReader {
     public constructor(private readonly fileResolvable: FileResolvable) {}
 
     public async readPlain(): Promise<Record<string, string>> {
-        using file = new File(this.fileResolvable);
+        await using file = new File(this.fileResolvable);
         const lines = await file.readLines();
-        const plainProperties: Record<string, string> = {};
+        const plainProperties: Record<string, string> = Object.create(null);
 
         for await (const line of lines) {
             const trimmed = line.trim();
@@ -39,68 +39,47 @@ class PropertyReader {
                 continue;
             }
 
-            const [key, value] = trimmed.split("=");
+            const index = trimmed.indexOf("=");
+            const key = trimmed.slice(0, index);
+            const value = trimmed.slice(index + 1);
 
-            if (value === undefined) {
-                throw new PropertySyntaxError(
-                    `Invalid property syntax:\n\t${line}`
-                );
+            if (index === -1) {
+                throw new PropertySyntaxError(`Invalid property syntax:\n\t${line}`);
             }
 
             let finalValue = value.trim();
-            const startingQuote = finalValue.startsWith('"')
-                ? '"'
-                : finalValue.startsWith("'")
-                  ? "'"
-                  : "";
-            const endingQuote = finalValue.endsWith('"')
-                ? '"'
-                : finalValue.endsWith("'")
-                  ? "'"
-                  : "";
+            const startingQuote = finalValue.startsWith('"') ? '"' : finalValue.startsWith("'") ? "'" : "";
+            const endingQuote = finalValue.endsWith('"') ? '"' : finalValue.endsWith("'") ? "'" : "";
 
             if (startingQuote !== "" && !finalValue.endsWith(startingQuote)) {
-                throw new PropertySyntaxError(
-                    `Unterminated string:\n\t${line}`
-                );
+                throw new PropertySyntaxError(`Unterminated string:\n\t${line}`);
             }
 
             if (endingQuote !== "" && !finalValue.startsWith(endingQuote)) {
-                throw new PropertySyntaxError(
-                    `Invalid string start:\n\t${line}`
-                );
+                throw new PropertySyntaxError(`Invalid string start:\n\t${line}`);
             }
 
-            if (
-                startingQuote !== "" &&
-                endingQuote !== "" &&
-                startingQuote !== endingQuote
-            ) {
+            if (startingQuote !== "" && endingQuote !== "" && startingQuote !== endingQuote) {
                 throw new PropertySyntaxError(`Mismatched quotes:\n\t${line}`);
             }
 
-            finalValue =
-                startingQuote !== "" ? finalValue.slice(1, -1) : finalValue;
+            finalValue = startingQuote !== "" ? finalValue.slice(1, -1) : finalValue;
             plainProperties[key.trim()] = finalValue;
         }
 
         return plainProperties;
     }
 
-    public async read<T extends Schema | undefined = undefined>(
-        schema?: T
-    ): Promise<Properties<T>> {
+    public async read<T extends Schema | undefined = undefined>(schema?: T): Promise<Properties<T>> {
         const plainProperties = await this.readPlain();
-        const properties: Record<string, unknown> = {};
+        const properties: Record<string, unknown> = Object.create(null);
 
         for (const key in plainProperties) {
             const value = plainProperties[key];
             this.set(properties, key, this.parseValue(value));
         }
 
-        return (
-            schema ? schema.parse(properties) : properties
-        ) as Properties<T>;
+        return (schema ? schema.parse(properties) : properties) as Properties<T>;
     }
 
     private set(object: object, key: string, value: unknown) {
@@ -114,7 +93,7 @@ class PropertyReader {
 
         for (const part of parts) {
             if (object[part] === undefined) {
-                object[part] = {} as never;
+                object[part] = Object.create(null) as never;
             }
 
             object = object[part];
@@ -133,15 +112,8 @@ class PropertyReader {
         }
 
         if (/^(0(x|o|b))?[0-9A-Fa-f]+$/.test(value)) {
-            const base = value.startsWith("0x")
-                ? 16
-                : value.startsWith("0o")
-                  ? 8
-                  : value.startsWith("0b")
-                    ? 2
-                    : 10;
-
-            const number = parseInt(base === 10 ? value : value.slice(2), base);
+            const base = value.startsWith("0x") ? 16 : value.startsWith("0o") ? 8 : value.startsWith("0b") ? 2 : 10;
+            const number = Number.parseInt(base === 10 ? value : value.slice(2), base);
 
             if (isNaN(number)) {
                 throw new PropertySyntaxError(`Invalid number: ${value}`);
@@ -154,7 +126,8 @@ class PropertyReader {
     }
 }
 
-export type Properties<T extends Schema | undefined = undefined> =
-    T extends Schema ? z.infer<T> : Record<string, unknown>;
+export type Properties<T extends Schema | undefined = undefined> = T extends Schema
+    ? z.infer<T>
+    : Record<string, unknown>;
 
 export default PropertyReader;

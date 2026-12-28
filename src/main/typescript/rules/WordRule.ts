@@ -8,20 +8,17 @@ import type { Awaitable } from "discord.js";
 class WordRule extends ProfileMessageRule<"word_filter"> {
     public override readonly name = "word_filter";
 
-    private checkTexts(
-        texts: (string | null | undefined)[],
-        definition: RuleDefinitionByType<"word_filter">
-    ) {
+    private checkTexts(texts: (string | null | undefined)[], definition: RuleDefinitionByType<"word_filter">) {
         for (let text of texts) {
             if (!text) {
                 continue;
             }
 
             if (definition.normalize) {
-                text = normalize(text);
+                text = normalize(text).toLowerCase();
             }
 
-            if (definition.tokens.some(token => text.includes(token))) {
+            if (definition.tokens.some(token => token && text.includes(token))) {
                 return false;
             }
 
@@ -43,7 +40,7 @@ class WordRule extends ProfileMessageRule<"word_filter"> {
     ): Awaitable<boolean> {
         return this.checkTexts(
             [
-                member?.presence?.status,
+                member?.presence?.activities.reduce((acc, a) => `${acc} ${a.name} ${a.details}`, ""),
                 member?.displayName,
                 member?.nickname,
                 message?.content,
@@ -61,10 +58,7 @@ class WordRule extends ProfileMessageRule<"word_filter"> {
                         +" " +
                         (e.provider?.name ?? "") +
                         " " +
-                        e.fields.reduce(
-                            (s, f) => s + " " + f.name + " " + f.value + " ",
-                            ""
-                        ),
+                        e.fields.reduce((s, f) => s + " " + f.name + " " + f.value + " ", ""),
                     ""
                 )
             ],

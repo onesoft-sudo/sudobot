@@ -26,7 +26,10 @@ class QueryLogger implements DrizzleLogger {
 
     public logQuery(query: string, params: unknown[]): void {
         this.logger.info(
-            `${chalk.green("Query")}: ${query} | ${chalk.white.bold("Params")}: ${JSON.stringify(params)}`
+            `${chalk.green("Query")}: ${query}` +
+                (process.env.NODE_ENV === "production"
+                    ? ""
+                    : ` | ${chalk.white.bold("Params")}: ${JSON.stringify(params)}`)
         );
     }
 }

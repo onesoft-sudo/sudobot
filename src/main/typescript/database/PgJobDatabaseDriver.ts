@@ -31,9 +31,7 @@ class PgJobDatabaseDriver extends JobDatabaseDriver {
         return this.application.database;
     }
 
-    public override async create(
-        job: Omit<Job<object>, "id">
-    ): Promise<JobDescriptor> {
+    public override async create(job: Omit<Job<object>, "id">): Promise<JobDescriptor> {
         const result = (
             await this.database.drizzle
                 .insert(queuedJobs)
@@ -42,6 +40,7 @@ class PgJobDatabaseDriver extends JobDatabaseDriver {
                     channelId: job.channelId,
                     userId: job.userId,
                     messageId: job.messageId,
+                    shardId: job.shardId,
                     guildId: job.guildId,
                     createdAt: job.createdAt,
                     data: job.data,
@@ -83,9 +82,7 @@ class PgJobDatabaseDriver extends JobDatabaseDriver {
     }
 
     public override async remove(job: Job<object>): Promise<boolean> {
-        const { rowCount } = await this.database.drizzle
-            .delete(queuedJobs)
-            .where(eq(queuedJobs.id, job.id));
+        const { rowCount } = await this.database.drizzle.delete(queuedJobs).where(eq(queuedJobs.id, job.id));
 
         return (rowCount ?? 0) >= 1;
     }

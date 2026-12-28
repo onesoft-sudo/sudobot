@@ -62,7 +62,10 @@ export type PaxmodModerateTextSuccessResponse = {
 
 export type LogEventArgs = {
     [LogEventType.MessageDelete]: [message: Message<true>, moderator?: User | PartialUser];
-    [LogEventType.MessageUpdate]: [oldMessage: Message<true>, newMessage: Message<true>];
+    [LogEventType.MessageUpdate]: [
+        oldMessage: Message<true> | PartialMessage<true>,
+        newMessage: Message<true> | PartialMessage<true>
+    ];
     [LogEventType.MessageDeleteBulk]: [payload: LogMessageBulkDeletePayload];
     [LogEventType.MessageReactionClear]: [payload: LogMessageReactionClearPayload];
     [LogEventType.SystemAutoModRuleModeration]: [

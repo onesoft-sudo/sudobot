@@ -40,7 +40,8 @@ export const GuildConfigurationSchema = z.object({
                         })
                     )
                 })
-                .optional()
+                .optional(),
+            rerun_on_message_edit: z.boolean().prefault(false)
         })
         .optional(),
     permissions: z

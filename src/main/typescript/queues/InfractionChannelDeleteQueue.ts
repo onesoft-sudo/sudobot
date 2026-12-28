@@ -20,9 +20,7 @@
 import AbstractQueuedJob from "@framework/queues/AbstractQueuedJob.js";
 import JobState from "@framework/queues/JobState.js";
 import { fetchChannel } from "@framework/utils/entities.js";
-import ConfigurationManagerService, {
-    ConfigurationType
-} from "@main/services/ConfigurationManagerService.js";
+import ConfigurationManagerService, { ConfigurationType } from "@main/services/ConfigurationManagerService.js";
 import type { Snowflake } from "discord.js";
 
 type InfractionChannelDeleteQueuePayload = {
@@ -36,11 +34,7 @@ class InfractionChannelDeleteQueue extends AbstractQueuedJob<InfractionChannelDe
         return "infraction_channel_delete";
     }
 
-    public async execute({
-        guildId,
-        channelId,
-        type
-    }: InfractionChannelDeleteQueuePayload) {
+    public async execute({ guildId, channelId }: InfractionChannelDeleteQueuePayload) {
         const guild = this.application.client.guilds.cache.get(guildId);
 
         if (!guild) {
@@ -48,41 +42,17 @@ class InfractionChannelDeleteQueue extends AbstractQueuedJob<InfractionChannelDe
         }
 
         const config = (
-            await this.application
-                .service(ConfigurationManagerService)
-                .get(ConfigurationType.Guild, guildId)
+            await this.application.service(ConfigurationManagerService).get(ConfigurationType.Guild, guildId)
         )?.infractions;
 
         if (!config || config.dm_fallback === "none") {
             return JobState.Failure;
         }
 
-        if (type === "channel") {
-            const channel = await fetchChannel(guildId, channelId);
+        const channel = await fetchChannel(guildId, channelId);
 
-            if (
-                channel &&
-                channel.parentId === config.dm_fallback_parent_channel
-            ) {
-                await channel.delete(
-                    "Deleting infraction channel after expiration"
-                );
-            }
-        } else {
-            const channel = await fetchChannel(guildId, channelId);
-
-            if (!channel || !("threads" in channel)) {
-                return JobState.Failure;
-            }
-
-            try {
-                const thread = await channel.threads.fetch(channelId);
-                void thread
-                    ?.delete("Deleting infraction thread after expiration")
-                    .catch(this.application.logger.error);
-            } catch {
-                return JobState.Failure;
-            }
+        if (channel && channel.parentId === config.dm_fallback_parent_channel) {
+            await channel.delete("Deleting infraction channel after expiration");
         }
 
         return JobState.Success;

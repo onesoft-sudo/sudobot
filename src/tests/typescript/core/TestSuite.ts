@@ -60,7 +60,7 @@ function executeSuite(suite: object, name?: string) {
         for (const [key, options] of tests) {
             if (key in suite && typeof suite[key as keyof typeof suite] === "function") {
                 const fn = suite[key as keyof typeof suite] as () => void;
-                test(options.name ?? key, fn.bind(suite));
+                test(options.name ?? key, { ...options, name: undefined }, fn.bind(suite));
             }
         }
     });

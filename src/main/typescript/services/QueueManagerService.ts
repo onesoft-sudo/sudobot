@@ -27,7 +27,7 @@ import type Application from "@main/core/Application.js";
 import { ServiceID } from "@main/core/ServiceID.js";
 import PgJobDatabaseDriver from "@main/database/PgJobDatabaseDriver.js";
 import { queuedJobs } from "@main/models/QueuedJob.js";
-import { inArray, isNotNull } from "drizzle-orm";
+import { and, inArray, isNotNull } from "drizzle-orm";
 
 class QueueManagerService extends Service {
     declare public readonly application: Application;
@@ -38,10 +38,7 @@ class QueueManagerService extends Service {
     public constructor(application: Application) {
         super(application);
 
-        this.queueManager = new QueueManager(
-            this.application,
-            PgJobDatabaseDriver
-        );
+        this.queueManager = new QueueManager(this.application, PgJobDatabaseDriver);
     }
 
     public async onReady() {
@@ -62,23 +59,13 @@ class QueueManagerService extends Service {
 
     public async sync(): Promise<void> {
         const jobs = await this.application.database.query.queuedJobs.findMany({
-            where: isNotNull(queuedJobs.runsAt)
+            where: and(isNotNull(queuedJobs.runsAt), inArray(queuedJobs.shardId, this.application.shards))
         });
 
         const jobsToDelete = [];
 
         for (const queueInfo of jobs) {
-            const {
-                name,
-                runsAt,
-                channelId,
-                createdAt,
-                data,
-                guildId,
-                id,
-                messageId,
-                userId
-            } = queueInfo;
+            const { name, runsAt, channelId, createdAt, data, guildId, id, messageId, userId, shardId } = queueInfo;
 
             if (!runsAt) {
                 continue;
@@ -88,6 +75,7 @@ class QueueManagerService extends Service {
 
             try {
                 queue = this.queueManager.create<object>(name, {
+                    shardId,
                     guildId: guildId ?? undefined,
                     userId: userId ?? undefined,
                     channelId: channelId ?? undefined,
@@ -105,37 +93,27 @@ class QueueManagerService extends Service {
             this.application.logger.debug(queue.id);
 
             if (runsAt.getTime() <= Date.now()) {
-                queue
-                    .immediateRun(data as object | null)
-                    .catch(this.application.logger.error);
+                queue.immediateRun(data as object | null).catch(this.application.logger.error);
                 this.application.logger.debug("Immediate run", queue.id);
                 continue;
             }
 
-            await queue.schedule(data as object | null);
+            await queue.schedule(data as object | null, id);
             this.application.logger.debug("Queued", queue.id);
         }
 
         if (jobsToDelete.length) {
-            await this.application.database.drizzle
-                .delete(queuedJobs)
-                .where(inArray(queuedJobs.id, jobsToDelete));
+            await this.application.database.drizzle.delete(queuedJobs).where(inArray(queuedJobs.id, jobsToDelete));
         }
 
         this.application.logger.info(`Synced ${jobs.length} queued jobs`);
     }
 
-    public create<T extends object>(
-        queue: string | QueueClass<T>,
-        options: QueueCreateOptions
-    ) {
+    public create<T extends object>(queue: string | QueueClass<T>, options: QueueCreateOptions) {
         return this.queueManager.create(queue as QueueClass<T>, options);
     }
 
-    public bulkCancel<T extends object>(
-        type: QueueClass<T>,
-        filter: (job: Job<T>) => boolean
-    ) {
+    public bulkCancel<T extends object>(type: QueueClass<T>, filter: (job: Job<T>) => boolean) {
         return this.queueManager.bulkCancel<T>(type, filter);
     }
 }

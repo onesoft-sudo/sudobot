@@ -22,6 +22,7 @@ import EventListener from "@framework/events/EventListener.js";
 import { Events } from "@framework/types/ClientEvents.js";
 import AwayFromKeyboardService from "@main/services/AwayFromKeyboardService.js";
 import CommandManagerService from "@main/services/CommandManagerService.js";
+import RuleModerationService from "@main/services/RuleModerationService.js";
 import { ChannelType, Message, MessageType } from "discord.js";
 
 class MessageCreateEventListener extends EventListener<Events.MessageCreate> {
@@ -35,18 +36,31 @@ class MessageCreateEventListener extends EventListener<Events.MessageCreate> {
     @Inject()
     private readonly awayFromKeyboardService!: AwayFromKeyboardService;
 
+    @Inject()
+    private readonly ruleModerationService!: RuleModerationService;
+
     public override async onEvent(message: Message<boolean>): Promise<void> {
         if (message.author.bot || !this.supportedTypes.includes(message.type)) {
             return;
         }
 
-        if (message.inGuild() || message.channel.type === ChannelType.GroupDM) {
-            await this.awayFromKeyboardService.onMessageCreate(message);
+        if (message.inGuild()) {
+            const result = await this.ruleModerationService.moderateMessage(message);
+
+            if (!result.passed) {
+                return; /* Abort if message is moderated. */
+            }
         }
 
-        if (await this.commandManagerService.run(message).catch(this.application.logger.error)) {
-            return;
+        if (message.inGuild() || message.channel.type === ChannelType.GroupDM) {
+            try {
+                await this.awayFromKeyboardService.onMessageCreate(message);
+            } catch (error) {
+                this.application.logger.error(error);
+            }
         }
+
+        await this.commandManagerService.onMessageCreate(message);
     }
 }
 

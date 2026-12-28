@@ -3,12 +3,13 @@ const TIMEOUT_MAX = 2 ** 31 - 1;
 const timerSymbol: unique symbol = Symbol("LongTimer");
 
 export type LongTimer =
-    | `${number}::${number}`
+    | `${number}::${number}::${number}`
     | {
           [timerSymbol]: typeof timerSymbol;
       };
 
 const timerMap = new Map<LongTimer, Timer>();
+const nextTimerId = 0;
 
 export const setLongTimeout = <T extends unknown[]>(
     callback: (...args: T) => unknown,
@@ -16,7 +17,7 @@ export const setLongTimeout = <T extends unknown[]>(
     ...args: T
 ): LongTimer => {
     const timestamp = typeof targetTimestamp === "number" ? targetTimestamp : targetTimestamp.getTime();
-    const id = `${Math.round(Math.random() * 100000)}::${Date.now()}` as LongTimer;
+    const id = `${nextTimerId}::${Math.round(Math.random() * 100000)}::${Date.now()}` as LongTimer;
 
     if (timestamp < 100_000_000) {
         throw new Error("Unexpected low number as timestamp: " + timestamp);
@@ -26,8 +27,12 @@ export const setLongTimeout = <T extends unknown[]>(
         const now = Date.now();
 
         if (timestamp <= now) {
-            callback(...args);
-            timerMap.delete(id);
+            try {
+                callback(...args);
+            } finally {
+                timerMap.delete(id);
+            }
+
             return;
         }
 
@@ -45,5 +50,6 @@ export const clearLongTimeout = (id: LongTimer) => {
 
     if (timer !== undefined) {
         clearTimeout(timer);
+        timerMap.delete(id);
     }
 };

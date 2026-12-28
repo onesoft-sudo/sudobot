@@ -20,7 +20,9 @@
 import { Inject } from "@framework/container/Inject.js";
 import EventListener from "@framework/events/EventListener.js";
 import { Events } from "@framework/types/ClientEvents.js";
+import AuditLoggingService from "@main/services/AuditLoggingService.js";
 import InfractionManagerService from "@main/services/InfractionManagerService.js";
+import { LogEventType } from "@schemas/all.js";
 import { GuildMember } from "discord.js";
 
 class GuildMemberAddEventListener extends EventListener<Events.GuildMemberAdd> {
@@ -29,8 +31,12 @@ class GuildMemberAddEventListener extends EventListener<Events.GuildMemberAdd> {
     @Inject()
     private readonly infractionManagerService!: InfractionManagerService;
 
+    @Inject()
+    private readonly auditLoggingService!: AuditLoggingService;
+
     public override async onEvent(member: GuildMember): Promise<void> {
         await this.infractionManagerService.reapplyMuteIfNeeded(member);
+        await this.auditLoggingService.emitLogEvent(member.guild.id, LogEventType.GuildMemberAdd, member);
     }
 }
 

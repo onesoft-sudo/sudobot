@@ -480,8 +480,6 @@ class ArgumentParserTest {
             ]
         });
 
-        console.log(result.args);
-
         expect(result.errors).toBeUndefined();
         expect(result.args).toEqual({
             member: "3878384854874848",

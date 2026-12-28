@@ -331,7 +331,8 @@ class InfractionManagerService extends Service {
                 .service(QueueManagerService)
                 .create(InfractionChannelDeleteQueue, {
                     guildId: guild.id,
-                    runsAt: new Date(Date.now() + config.dm_fallback_channel_expires_in)
+                    runsAt: new Date(Date.now() + config.dm_fallback_channel_expires_in),
+                    shardId: this.application.shards[0]
                 })
                 .schedule({
                     channelId: channel.id,
@@ -655,7 +656,8 @@ class InfractionManagerService extends Service {
                     await this.queueService
                         .create(UnbanQueue, {
                             guildId: guild.id,
-                            runsAt: duration.fromNow()
+                            runsAt: duration.fromNow(),
+                            shardId: this.application.shards[0]
                         })
                         .schedule({
                             guildId: guild.id,
@@ -674,7 +676,8 @@ class InfractionManagerService extends Service {
                     await this.queueService
                         .create(UnmuteQueue, {
                             guildId: guild.id,
-                            runsAt: duration.fromNow()
+                            runsAt: duration.fromNow(),
+                            shardId: this.application.shards[0]
                         })
                         .schedule({
                             guildId: guild.id,
@@ -693,7 +696,8 @@ class InfractionManagerService extends Service {
                         await this.queueService
                             .create(RoleQueue, {
                                 guildId: guild.id,
-                                runsAt: duration.fromNow()
+                                runsAt: duration.fromNow(),
+                                shardId: this.application.shards[0]
                             })
                             .schedule({
                                 guildId: guild.id,
@@ -1178,7 +1182,8 @@ class InfractionManagerService extends Service {
                 await this.queueService
                     .create(UnbanQueue, {
                         guildId: guild.id,
-                        runsAt: payload.duration.fromNow()
+                        runsAt: payload.duration.fromNow(),
+                        shardId: this.application.shards[0]
                     })
                     .schedule({
                         guildId,
@@ -1622,7 +1627,8 @@ class InfractionManagerService extends Service {
                 await this.queueService
                     .create(UnmuteQueue, {
                         guildId: guild.id,
-                        runsAt: duration.fromNow()
+                        runsAt: duration.fromNow(),
+                        shardId: this.application.shards[0]
                     })
                     .schedule({
                         guildId,
@@ -1972,7 +1978,8 @@ class InfractionManagerService extends Service {
             await this.queueService
                 .create(RoleQueue, {
                     guildId: guild.id,
-                    runsAt: duration.fromNow()
+                    runsAt: duration.fromNow(),
+                    shardId: this.application.shards[0]
                 })
                 .schedule({
                     memberId: member.id,
@@ -2611,7 +2618,8 @@ class InfractionManagerService extends Service {
             await this.queueService
                 .create(MassUnbanQueue, {
                     guildId,
-                    runsAt: duration.fromNow()
+                    runsAt: duration.fromNow(),
+                    shardId: this.application.shards[0]
                 })
                 .schedule({
                     guildId,

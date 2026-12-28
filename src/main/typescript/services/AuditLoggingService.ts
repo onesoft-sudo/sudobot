@@ -198,6 +198,20 @@ class AuditLoggingService extends Service {
         this.logger.debug("Configuration reloaded for: ", guildId);
     }
 
+    private async getChannel(guildId: Snowflake, type: LogEventType) {
+        const channelId = this.channels.get(`${guildId}::${type}`);
+
+        if (channelId !== undefined) {
+            return channelId;
+        }
+
+        if (!this.loadedGuilds.has(guildId)) {
+            await this.reloadConfig(guildId);
+        }
+
+        return this.channels.get(`${guildId}::${type}`);
+    }
+
     public async emitLogEvent<T extends LogEventType>(guildId: Snowflake, type: T, ...args: LogEventArgs[T]) {
         const config = (await this.configurationManagerService.get(ConfigurationType.Guild, guildId))?.logging;
         const defaultEnabled = config?.default_enabled ?? true;
@@ -206,9 +220,9 @@ class AuditLoggingService extends Service {
             return null;
         }
 
-        const channel = this.channels.get(`${guildId}::${type}`);
+        const channel = await this.getChannel(guildId, type);
 
-        if ((defaultEnabled && channel === "") || (!defaultEnabled && channel === undefined)) {
+        if (channel === "" || (!defaultEnabled && channel === undefined)) {
             return null;
         }
 
@@ -228,12 +242,8 @@ class AuditLoggingService extends Service {
     }
 
     private testExclusion<T extends LogEventType>(exclusion: LoggingExclusionType, type: T, ...args: LogEventArgs[T]) {
-        if (exclusion.events !== undefined) {
-            const includes = exclusion.events.includes(type);
-
-            if (!includes) {
-                return exclusion.mode === "include";
-            }
+        if (exclusion.events !== undefined && !exclusion.events.includes(type)) {
+            return false;
         }
 
         let target: string | string[] | undefined;
@@ -266,6 +276,7 @@ class AuditLoggingService extends Service {
             case LogEventType.MemberBanRemove:
             case LogEventType.UserNoteAdd:
             case LogEventType.UserModeratorMessageAdd:
+            case LogEventType.UserWarningAdd:
                 if (exclusion.type === "user") {
                     target = (args[0] as { user: User }).user.id;
                 }
@@ -282,7 +293,6 @@ class AuditLoggingService extends Service {
             case LogEventType.MemberMuteAdd:
             case LogEventType.MemberMuteRemove:
             case LogEventType.MemberRoleModification:
-            case LogEventType.UserWarningAdd:
                 if (exclusion.type === "user") {
                     target = (args[0] as { member: GuildMember }).member.id;
                 }
@@ -329,13 +339,7 @@ class AuditLoggingService extends Service {
         target = Array.isArray(target) ? target : [target];
 
         for (const id of exclusion.snowflakes) {
-            const includes = target.includes(id);
-
-            if (exclusion.mode === "exclude" && includes) {
-                return true;
-            }
-
-            if (exclusion.mode === "include" && !includes) {
+            if (target.includes(id)) {
                 return true;
             }
         }
@@ -356,11 +360,7 @@ class AuditLoggingService extends Service {
             return;
         }
 
-        if (!this.loadedGuilds.has(guildId)) {
-            await this.reloadConfig(guildId);
-        }
-
-        const overriddenChannel = this.channels.get(`${guildId}::${eventType}`);
+        const overriddenChannel = eventType ? await this.getChannel(guildId, eventType) : undefined;
         const defaultEnabled = config.default_enabled;
         const channelId =
             (eventType && overriddenChannel !== null ? overriddenChannel : config.primary_channel) ??
@@ -408,60 +408,54 @@ class AuditLoggingService extends Service {
                 return;
             }
 
-            if (!channel.isTextBased()) {
+            if (!channel.isTextBased() || channel.isThread()) {
                 this.logger.warn(`Logging channel for guild ${guild.name} (${guild.id}) is not text based`);
                 return;
             }
 
-            if (channel instanceof TextChannel) {
-                const hooks = await channel.fetchWebhooks();
+            const hooks = await channel.fetchWebhooks();
 
-                for (const hook of hooks.values()) {
-                    if (config?.hooks?.[channel.id] === hook.id && hook.applicationId === this.client.application?.id) {
-                        webhookClient = {
-                            status: "success",
-                            webhook: hook
-                        };
-
-                        this.webhooks.set(`${guildId}::${channelId}`, webhookClient);
-                        this.logger.debug("Refreshed cache (hook found)");
-                        break;
-                    }
-                }
-
-                if (webhookClient.status === "error") {
-                    this.logger.debug(`Couldn't find log webhook for guild ${guild.name} (${guild.id})`);
-                    this.logger.debug(`Creating log webhook for guild ${guild.name} (${guild.id})`);
-
-                    const webhook = await channel.createWebhook({
-                        name: "SudoBot Logging",
-                        avatar: this.client.user?.displayAvatarURL(),
-                        reason: "Automatically creating logging webhook for SudoBot"
-                    });
-
+            for (const hook of hooks.values()) {
+                if (config?.hooks?.[channel.id] === hook.id && hook.applicationId === this.client.application?.id) {
                     webhookClient = {
                         status: "success",
-                        webhook
+                        webhook: hook
                     };
 
                     this.webhooks.set(`${guildId}::${channelId}`, webhookClient);
-
-                    await this.configurationManagerService.set(ConfigurationType.Guild, guildId, config => {
-                        if (!config.logging) {
-                            return;
-                        }
-
-                        config.logging.hooks ??= {};
-                        config.logging.hooks[channel.id] = webhook.id;
-                    });
+                    this.logger.debug("Refreshed cache (hook found)");
+                    break;
                 }
+            }
+
+            if (webhookClient.status === "error") {
+                this.logger.debug(`Couldn't find log webhook for guild ${guild.name} (${guild.id})`);
+                this.logger.debug(`Creating log webhook for guild ${guild.name} (${guild.id})`);
+
+                const webhook = await channel.createWebhook({
+                    name: "SudoBot Logging",
+                    avatar: this.client.user?.displayAvatarURL(),
+                    reason: "Automatically creating logging webhook for SudoBot"
+                });
+
+                webhookClient = {
+                    status: "success",
+                    webhook
+                };
+
+                this.webhooks.set(`${guildId}::${channelId}`, webhookClient);
+
+                await this.configurationManagerService.set(ConfigurationType.Guild, guildId, config => {
+                    if (!config.logging) {
+                        return;
+                    }
+
+                    config.logging.hooks ??= {};
+                    config.logging.hooks[channel.id] = webhook.id;
+                });
             }
         } else {
             this.logger.debug("Cache HIT");
-        }
-
-        if (webhookClient.status === "error") {
-            return;
         }
 
         const { webhook } = webhookClient;
@@ -715,7 +709,7 @@ class AuditLoggingService extends Service {
             });
         }
 
-        const embeds: APIEmbed[] = [
+        const firstEmbeds: APIEmbed[] = [
             {
                 title: "Message Updated",
                 author: {
@@ -730,6 +724,7 @@ class AuditLoggingService extends Service {
                 }
             }
         ];
+        const secondEmbeds: APIEmbed[] = [];
 
         if (oldMessage.content !== newMessage.content) {
             const content = `### Before\n${oldMessage.content}\n### After\n${newMessage.content}`;
@@ -739,7 +734,7 @@ class AuditLoggingService extends Service {
                 const beforeChunks = chunkedString(`## Before\n${oldMessage.content}`, 2000);
 
                 for (const chunk of beforeChunks) {
-                    embeds.push({
+                    firstEmbeds.push({
                         color: Colors.Primary,
                         description: chunk
                     });
@@ -748,13 +743,13 @@ class AuditLoggingService extends Service {
                 const afterChunks = chunkedString(`## After\n${newMessage.content}`, 2000);
 
                 for (const chunk of afterChunks) {
-                    embeds.push({
+                    secondEmbeds.push({
                         color: Colors.Primary,
                         description: chunk
                     });
                 }
             } else {
-                embeds[0].description = content;
+                firstEmbeds[0].description = content;
             }
         }
 
@@ -781,14 +776,27 @@ class AuditLoggingService extends Service {
             );
         }
 
-        return this.send({
+        const message = await this.send({
             guildId: newMessage.guild.id,
             messageCreateOptions: {
-                embeds,
-                components
+                embeds: firstEmbeds,
+                components: secondEmbeds.length ? undefined : components
             },
             eventType: LogEventType.MessageUpdate
         });
+
+        if (secondEmbeds.length) {
+            await this.send({
+                guildId: newMessage.guild.id,
+                messageCreateOptions: {
+                    embeds: secondEmbeds,
+                    components
+                },
+                eventType: LogEventType.MessageUpdate
+            });
+        }
+
+        return message;
     }
 
     private async logMessageDeleteBulk({
@@ -799,7 +807,12 @@ class AuditLoggingService extends Service {
         infractionId,
         user
     }: LogMessageBulkDeletePayload) {
-        const firstMessage = messages.first() as Message<true>;
+        const firstMessage = messages.first() as Message<true> | undefined;
+
+        if (!firstMessage) {
+            return;
+        }
+
         const fields: APIEmbedField[] = [
             {
                 name: "Channel",

@@ -22,6 +22,7 @@ import Service from "@framework/services/Service.js";
 import type { HasEventListeners } from "@framework/types/HasEventListeners.js";
 import { ServiceID } from "@main/core/ServiceID.js";
 import {
+    Client,
     Collection,
     GuildMember,
     Snowflake,
@@ -33,47 +34,41 @@ import {
 class InviteTrackingService extends Service implements HasEventListeners {
     public override readonly name: string = ServiceID.INVITE_TRACKING;
 
-    private readonly _invites = new Collection<
-        `${Snowflake}::${string}`,
-        InviteInfo
-    >();
+    private readonly _invites = new Collection<`${Snowflake}::${string}`, InviteInfo>();
 
-    private readonly _uses = new Collection<
-        `${Snowflake}::${string}`,
-        number
-    >();
+    private readonly _uses = new Collection<`${Snowflake}::${string}`, number>();
 
-    public get invites(): ReadonlyCollection<
-        `${Snowflake}::${string}`,
-        InviteInfo
-    > {
+    public get invites(): ReadonlyCollection<`${Snowflake}::${string}`, InviteInfo> {
         return this._invites;
     }
 
-    public override async boot() {
-        for (const guild of this.client.guilds.cache.values()) {
-            const invites = await guild.invites.fetch();
+    @GatewayEventListener("clientReady")
+    public onClientReady(client: Client<true>) {
+        setImmediate(async () => {
+            for (const guild of client.guilds.cache.values()) {
+                const invites = await guild.invites.fetch();
 
-            for (const invite of invites.values()) {
-                this._invites.set(`${guild.id}::${invite.code}`, {
-                    type: "general",
-                    invite,
-                    guildId: guild.id,
-                    uses: invite.uses ?? 0
-                });
+                for (const invite of invites.values()) {
+                    this._invites.set(`${guild.id}::${invite.code}`, {
+                        type: "general",
+                        invite,
+                        guildId: guild.id,
+                        uses: invite.uses ?? 0
+                    });
+                }
+
+                if (guild.vanityURLCode) {
+                    this._invites.set(`${guild.id}::${guild.vanityURLCode}`, {
+                        type: "vanity",
+                        code: guild.vanityURLCode,
+                        uses: guild.vanityURLUses ?? 0,
+                        guildId: guild.id
+                    });
+                }
             }
 
-            if (guild.vanityURLCode) {
-                this._invites.set(`${guild.id}::${guild.vanityURLCode}`, {
-                    type: "vanity",
-                    code: guild.vanityURLCode,
-                    uses: guild.vanityURLUses ?? 0,
-                    guildId: guild.id
-                });
-            }
-        }
-
-        this.logger.info(`Synchronized ${this._invites.size} invites`);
+            this.logger.info(`Synchronized ${this._invites.size} invites`);
+        });
     }
 
     @GatewayEventListener("inviteCreate")
@@ -108,9 +103,7 @@ class InviteTrackingService extends Service implements HasEventListeners {
     public onGuildUpdate(oldGuild: Guild, newGuild: Guild) {
         if (oldGuild.vanityURLCode !== newGuild.vanityURLCode) {
             if (oldGuild.vanityURLCode) {
-                this._invites.delete(
-                    `${oldGuild.id}::${oldGuild.vanityURLCode}`
-                );
+                this._invites.delete(`${oldGuild.id}::${oldGuild.vanityURLCode}`);
             }
 
             if (newGuild.vanityURLCode) {
@@ -128,19 +121,14 @@ class InviteTrackingService extends Service implements HasEventListeners {
         const invites = await member.guild.invites.fetch();
 
         for (const invite of invites.values()) {
-            const existingUses = this._uses.get(
-                `${member.guild.id}::${invite.code}`
-            );
+            const existingUses = this._uses.get(`${member.guild.id}::${invite.code}`);
 
             if (existingUses === undefined || invite.uses === null) {
                 continue;
             }
 
             if (invite.uses > existingUses) {
-                this._uses.set(
-                    `${member.guild.id}::${invite.code}`,
-                    invite.uses
-                );
+                this._uses.set(`${member.guild.id}::${invite.code}`, invite.uses);
                 return invite;
             }
         }

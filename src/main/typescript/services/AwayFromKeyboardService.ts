@@ -26,7 +26,7 @@ import type { AFKEntry } from "@main/models/AFKEntry.js";
 import { afkEntries } from "@main/models/AFKEntry.js";
 import { formatDistanceToNowStrict } from "date-fns";
 import type { Message, Snowflake } from "discord.js";
-import { Collection, escapeMarkdown, messageLink, time } from "discord.js";
+import { Collection, escapeMarkdown, italic, messageLink, time } from "discord.js";
 import { and, eq } from "drizzle-orm";
 import { LRUCache } from "lru-cache";
 
@@ -44,7 +44,7 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
     };
 
     protected readonly modified = new Collection<
-        `${string}::${Snowflake}`,
+        `${Snowflake}::${Snowflake}`,
         Pick<AFKEntry, "reason" | "mentions" | "mentionCount">
     >();
 
@@ -64,8 +64,12 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
     public async setAFK({ guildId, reason, userId }: SetAFKOptions) {
         const cache = this.getGuildCache(guildId);
 
-        if (!cache.get(userId)) {
+        if (cache.get(userId) && cache.get(userId) != SYMBOL_NO_ENTRY) {
             return null;
+        }
+
+        if (reason && reason.length > 128) {
+            throw new RangeError("AFK reason too long");
         }
 
         const [entry] = await this.application.database.drizzle
@@ -82,7 +86,7 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
             const existingEntry = await this.fetchEntry(guildId, userId);
 
             if (!existingEntry) {
-                this.application.logger.debug(
+                this.application.logger.warn(
                     "AFK entry insertion conflict yet no records found. This suggests an internal bug."
                 );
 
@@ -178,6 +182,8 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
 
     private queueSync() {
         this.timeout ??= setTimeout(async () => {
+            const keys: Array<`${string}::${string}`> = [];
+
             for (const [key, { reason, mentions, mentionCount }] of this.modified) {
                 const [guildId, userId] = key.split("::") as [Snowflake, Snowflake];
 
@@ -203,9 +209,14 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
                         )
                     )
                     .catch(this.application.logger.error);
+
+                keys.push(key);
             }
 
-            this.modified.clear();
+            for (const key of keys) {
+                this.modified.delete(key);
+            }
+
             this.timeout = undefined;
         }, 10_000);
     }
@@ -228,8 +239,8 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
 
         entry.mentionCount++;
 
-        if (entry.mentions.length >= 25) {
-            entry.mentions.shift();
+        if (entry.mentions.length >= 16) {
+            entry.mentions.pop();
         }
 
         entry.mentions.unshift(`${mentionFromId}::${guildId}::${channelId}::${messageId}::${new Date().toISOString()}`);
@@ -255,7 +266,7 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
         for (const mentionString of entry.mentions) {
             mentions += this.formatMentionString(mentionString);
 
-            if (++count >= 25) {
+            if (++count >= 16) {
                 break;
             }
         }
@@ -361,7 +372,13 @@ class AwayFromKeyboardService extends Service implements HasEventListeners {
             string
         ];
 
-        return `- By <@${mentionId}> - ${time(new Date(timestamp), "R")} - [Navigate](${messageLink(channelId, messageId, guildId)})\n`;
+        return (
+            `- By <@${mentionId}> - ${time(new Date(timestamp), "R")} - ` +
+            (guildId.startsWith("gc_")
+                ? italic("[Link unavailable]")
+                : `[Navigate](${messageLink(channelId, messageId, guildId)})`) +
+            "\n"
+        );
     }
 }
 

@@ -15,13 +15,8 @@ class MasterProcessManager {
     private readonly encryptedEnvFilePath = path.join(
         import.meta.dirname,
         import.meta.filename.endsWith(".js") ? ".." : "",
-        "../../../.env.encrypted"
+        "../../../../.env.encrypted"
     );
-    private readonly argv: string[];
-
-    public constructor(argv: string[]) {
-        this.argv = argv;
-    }
 
     private async promptForCode() {
         const restartJsonFile = path.join(systemPrefix("tmp"), "restart.json");
@@ -38,8 +33,7 @@ class MasterProcessManager {
             }
         }
 
-        const index = process.argv.indexOf("--key");
-        let key = restartKey ?? (index !== -1 ? process.argv[index + 1] : null);
+        let key = restartKey ?? globalThis.optionValues.key;
 
         if (!key) {
             const readline = createInterface(
@@ -86,7 +80,7 @@ class MasterProcessManager {
     private createChild(data: DotenvParseOutput | null, signal?: AbortSignal, argv: string[] = []) {
         return new Promise<void>(resolve => {
             const child = fork(
-                path.resolve(this.argv[1]),
+                path.resolve(process.argv[1]),
                 [...argv, ...process.argv.slice(2).filter(arg => arg != "-M" && arg != "--master")],
                 {
                     stdio: "inherit",
@@ -104,18 +98,19 @@ class MasterProcessManager {
                     }
                 }
 
+                child.removeAllListeners("message");
                 resolve();
             };
 
-            child.on("close", onCloseHandler);
-            child.on("error", err => {
+            child.once("close", onCloseHandler);
+            child.once("error", err => {
                 this.logger.error("An error occurred");
                 console.error(err);
                 onCloseHandler();
             });
 
-            child.on("disconnect", onCloseHandler);
-            child.on("exit", () => resolve());
+            child.once("disconnect", onCloseHandler);
+            child.once("exit", () => resolve());
 
             child.on("message", message => {
                 const messageData =
@@ -152,6 +147,7 @@ class MasterProcessManager {
                 }
 
                 child.removeAllListeners("close");
+                child.removeAllListeners("message");
                 resolve();
             });
         });
