@@ -15,7 +15,9 @@ COPY eslint.config.ts ./eslint.config.ts
 COPY vitest.config.ts ./vitest.config.ts
 COPY bin ./bin
 
-RUN wget -qO- https://get.pnpm.io | env ENV="$HOME/.shrc" SHELL="$(which sh)" sh -
+COPY --from=ghcr.io/pnpm/pnpm:12-alpine /opt/pnpm /opt/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done
+
 RUN pnpm run build
 
 FROM node:26-alpine
